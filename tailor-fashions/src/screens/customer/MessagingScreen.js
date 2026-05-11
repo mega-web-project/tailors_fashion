@@ -18,7 +18,7 @@ import { Typography } from '@/src/theme/typography';
 import { useCustomerStore } from '@/src/store/customerStore';
 import { useAuthStore } from '@/src/stores/auth-store';
 import {
-  getChatConversationId,
+  getTailorChatConversationId,
   listenToChatMessages,
   markConversationRead,
   seedChatConversation,
@@ -30,6 +30,7 @@ export function MessagingScreen() {
   const params = useLocalSearchParams();
   const fallbackConversations = useCustomerStore((state) => state.conversations);
   const fallbackMessagesByOrderId = useCustomerStore((state) => state.messagesByOrderId);
+  const featuredTailors = useCustomerStore((state) => state.featuredTailors);
   const setConversationMessages = useCustomerStore((state) => state.setConversationMessages);
   const userId = useAuthStore((state) => state.firebaseUid ?? state.profile?.uid);
   const userRole = useAuthStore((state) => state.role ?? state.profile?.role ?? 'customer');
@@ -38,12 +39,46 @@ export function MessagingScreen() {
   const [attachment, setAttachment] = useState(null);
   const [liveMessages, setLiveMessages] = useState([]);
 
-  const conversation = useMemo(() => {
-    return fallbackConversations.find((item) => item.id === params.orderId) || fallbackConversations[0] || null;
-  }, [fallbackConversations, params.orderId]);
+  const routeOrderId = Array.isArray(params.orderId) ? params.orderId[0] : params.orderId;
+  const routeTailorId = Array.isArray(params.tailorId) ? params.tailorId[0] : params.tailorId;
+  const routeThreadType = Array.isArray(params.threadType) ? params.threadType[0] : params.threadType;
 
-  const conversationId = conversation ? getChatConversationId(conversation.id) : null;
+  const conversation = useMemo(() => {
+    const matchedConversation = fallbackConversations.find((item) => item.id === routeOrderId);
+    if (matchedConversation) {
+      return matchedConversation;
+    }
+
+    if (routeThreadType === 'tailor' && routeTailorId) {
+      const tailor = featuredTailors.find((item) => item.id === routeTailorId);
+      if (!tailor) {
+        return null;
+      }
+
+      return {
+        id: getTailorChatConversationId(tailor.id),
+        orderId: tailor.id,
+        orderNumber: 'Direct chat',
+        tailorName: tailor.shopName,
+        dressTitle: 'Tailor consultation',
+        customerId: currentProfile?.uid || userId || '',
+        vendorId: tailor.id,
+        tailorId: tailor.id,
+        threadType: 'tailor',
+        threadLabel: 'Tailor chat',
+        lastMessage: 'Send a message to start the conversation.',
+        unreadCountCustomer: 0,
+        unreadCountVendor: 0,
+        time: 'Now',
+      };
+    }
+
+    return fallbackConversations[0] || null;
+  }, [currentProfile?.uid, fallbackConversations, featuredTailors, routeOrderId, routeTailorId, routeThreadType, userId]);
+
+  const conversationId = conversation ? conversation.id : null;
   const messages = liveMessages.length > 0 ? liveMessages : (conversation ? fallbackMessagesByOrderId[conversation.id] || [] : []);
+  const isTailorThread = conversation?.threadType === 'tailor';
 
   useEffect(() => {
     if (!conversationId) {
@@ -53,13 +88,18 @@ export function MessagingScreen() {
 
     if (userId && conversation) {
       const vendorId = conversation.tailorId || conversation.vendorId || `vendor_${conversation.orderNumber}`;
+      const customerId =
+        conversation.customerId || currentProfile?.uid || userId || '';
       void seedChatConversation({
+        conversationId,
         orderId: conversation.id,
-        orderNumber: conversation.orderNumber,
+        orderNumber: isTailorThread ? 'Direct chat' : conversation.orderNumber,
         tailorName: conversation.tailorName,
-        dressTitle: conversation.dressTitle,
-        customerId: userRole === 'customer' ? userId : conversation.customerId || userId,
+        dressTitle: isTailorThread ? 'Tailor consultation' : conversation.dressTitle,
+        customerId: userRole === 'customer' ? userId : customerId,
         vendorId,
+        threadType: conversation.threadType,
+        threadLabel: conversation.threadLabel,
       });
     }
 
@@ -88,7 +128,7 @@ export function MessagingScreen() {
         unsubscribe();
       }
     };
-  }, [conversation, conversationId, setConversationMessages, userId, userRole]);
+  }, [conversation, conversationId, currentProfile?.uid, isTailorThread, setConversationMessages, userId, userRole]);
 
   useEffect(() => {
     if (!conversationId || !userRole) {
@@ -128,9 +168,9 @@ export function MessagingScreen() {
     await sendChatMessage({
       conversationId,
       orderId: conversation.id,
-      orderNumber: conversation.orderNumber,
+      orderNumber: isTailorThread ? 'Direct chat' : conversation.orderNumber,
       tailorName: conversation.tailorName,
-      dressTitle: conversation.dressTitle,
+      dressTitle: isTailorThread ? 'Tailor consultation' : conversation.dressTitle,
       customerId,
       vendorId,
       senderId: userId,
@@ -165,7 +205,17 @@ export function MessagingScreen() {
     );
   }
 
-  const composerLabel = userRole === 'vendor' ? 'Tailor reply composer' : 'Customer reply composer';
+  const composerTitle = isTailorThread
+    ? `Chat with ${conversation.tailorName}`
+    : userRole === 'vendor'
+      ? 'Tailor reply composer'
+      : 'Customer reply composer';
+  const composerHint = isTailorThread
+    ? 'Ask about measurements, styles, or a custom order.'
+    : userRole === 'vendor'
+      ? 'Reply as the tailor on this order.'
+      : 'Reply as the customer on this order.';
+  const headerChipLabel = isTailorThread ? 'Tailor chat' : `Order #${conversation.orderNumber}`;
 
   return (
     <SafeAreaView style={styles.scaffold}>
@@ -175,8 +225,10 @@ export function MessagingScreen() {
         </Pressable>
         <View style={styles.headerBody}>
           <Text style={styles.shopName}>{conversation.tailorName}</Text>
-          <View style={styles.orderChip}>
-            <Text style={styles.orderChipText}>Order #{conversation.orderNumber}</Text>
+          <View style={[styles.orderChip, isTailorThread && styles.tailorChip]}>
+            <Text style={[styles.orderChipText, isTailorThread && styles.tailorChipText]}>
+              {headerChipLabel}
+            </Text>
           </View>
         </View>
       </View>
@@ -206,10 +258,8 @@ export function MessagingScreen() {
 
       <View style={styles.composerShell}>
         <View style={styles.composerHeader}>
-          <Text style={styles.composerLabel}>{composerLabel}</Text>
-          <Text style={styles.composerHint}>
-            {userRole === 'vendor' ? 'Reply as the tailor on this order.' : 'Reply as the customer on this order.'}
-          </Text>
+          <Text style={styles.composerLabel}>{composerTitle}</Text>
+          <Text style={styles.composerHint}>{composerHint}</Text>
         </View>
 
         <View style={styles.inputBar}>
@@ -296,10 +346,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
+  tailorChip: {
+    backgroundColor: Colors.ink,
+  },
   orderChipText: {
     color: Colors.gold,
     fontFamily: Typography.bodyMedium,
     fontSize: 10,
+  },
+  tailorChipText: {
+    color: Colors.white,
   },
   listContent: {
     paddingHorizontal: 16,

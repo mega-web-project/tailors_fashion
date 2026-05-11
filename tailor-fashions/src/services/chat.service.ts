@@ -25,6 +25,8 @@ export type ChatConversation = {
   dressTitle: string;
   customerId: string;
   vendorId: string;
+  threadType?: 'order' | 'tailor';
+  threadLabel?: string;
   lastMessage: string;
   lastMessageAt?: unknown;
   unreadCountCustomer?: number;
@@ -47,7 +49,11 @@ export type ChatMessage = {
 type ConversationSeed = Pick<
   ChatConversation,
   'orderId' | 'orderNumber' | 'tailorName' | 'dressTitle' | 'customerId' | 'vendorId'
->;
+> & {
+  conversationId?: string;
+  threadType?: ChatConversation['threadType'];
+  threadLabel?: string;
+};
 
 function requireDb() {
   const db = getFirebaseFirestore();
@@ -59,6 +65,10 @@ function requireDb() {
 
 export function getChatConversationId(orderId: string) {
   return orderId.startsWith('order_') ? orderId : `order_${orderId}`;
+}
+
+export function getTailorChatConversationId(tailorId: string) {
+  return `order_tailor_${tailorId}`;
 }
 
 function getConversationRef(conversationId: string) {
@@ -115,13 +125,15 @@ export function listenToChatMessages(
 }
 
 export async function seedChatConversation(seed: ConversationSeed) {
-  const conversationId = getChatConversationId(seed.orderId);
+  const conversationId = seed.conversationId ?? getChatConversationId(seed.orderId);
   const ref = getConversationRef(conversationId);
 
   await setDoc(
     ref,
     {
       ...seed,
+      threadType: seed.threadType ?? 'order',
+      threadLabel: seed.threadLabel ?? '',
       participantIds: [seed.customerId, seed.vendorId],
       lastMessage: '',
       lastMessageAtLabel: '',

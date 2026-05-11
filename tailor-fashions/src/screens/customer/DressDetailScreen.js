@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import {
+  Animated,
+  Dimensions,
   FlatList,
   Pressable,
   ScrollView,
@@ -11,18 +13,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
 
-import { Colors } from '@/src/theme/colors';
-import { Typography } from '@/src/theme/typography';
 import { MeasurementProfileCard } from '@/src/components/customer/MeasurementProfileCard';
 import { ReviewCard } from '@/src/components/customer/ReviewCard';
-import { Button } from '@/src/components/ui/button';
 import { useCustomerStore } from '@/src/store/customerStore';
+import { Colors } from '@/src/theme/colors';
+import { Typography } from '@/src/theme/typography';
+
+const HERO_WIDTH = Dimensions.get('window').width;
 
 export function DressDetailScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+
   const fallbackDress = useCustomerStore((state) => state.dresses[0]);
   const selectedDress = useCustomerStore((state) => state.getDressById(params.dressId));
   const dress = selectedDress || fallbackDress;
@@ -31,44 +34,58 @@ export function DressDetailScreen() {
   const toggleWishlist = useCustomerStore((state) => state.toggleWishlist);
   const measurementProfiles = useCustomerStore((state) => state.measurementProfiles);
   const selectedMeasurementProfile = useCustomerStore((state) => state.selectedMeasurementProfile);
-  const setSelectedProfile = useCustomerStore((state) => state.setSelectedProfile);
   const reviews = useCustomerStore((state) => state.reviews);
+
   const [selectedSize, setSelectedSize] = useState('M');
   const [activeIndex, setActiveIndex] = useState(0);
-  const heroListRef = useRef(null);
+  const heroRef = useRef(null);
+  const heartScale = useRef(new Animated.Value(1)).current;
 
-  useFocusEffect(() => {
-    setSelectedProfile(measurementProfiles[0]);
-    return undefined;
-  });
+  if (!dress || !tailor) {
+    return (
+      <SafeAreaView style={styles.scaffold} edges={['top']}>
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Dress not found</Text>
+          <ButtonText onPress={() => router.back()} label="Go back" />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
-  const images = Array.isArray(dress.photos) && dress.photos.length > 0 ? dress.photos : [];
+  const images = Array.isArray(dress.photos) ? dress.photos.filter(Boolean) : [];
   const isWishlisted = wishlist.includes(dress.id);
+  const activeMeasurementProfile = selectedMeasurementProfile || measurementProfiles[0];
+  const showMeasurements = selectedSize === 'My measurements' && activeMeasurementProfile;
+  const sizes = [...(dress.sizeOptions || []), 'My measurements'];
 
-  const selectedProfile = selectedSize === 'My measurements' ? selectedMeasurementProfile : null;
-
-  const orderAmount = dress.price;
+  const handleWishlistPress = () => {
+    Animated.sequence([
+      Animated.spring(heartScale, { toValue: 1.25, useNativeDriver: true, speed: 35 }),
+      Animated.spring(heartScale, { toValue: 1, useNativeDriver: true, speed: 35 }),
+    ]).start();
+    toggleWishlist(dress.id);
+  };
 
   return (
-    <SafeAreaView style={styles.scaffold}>
-      <View style={styles.flex}>
+    <SafeAreaView style={styles.scaffold} edges={['top']}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.page}>
         <View style={styles.hero}>
           <FlatList
-            ref={heroListRef}
+            ref={heroRef}
             data={images}
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             keyExtractor={(item, index) => `${item}-${index}`}
-            extraData={activeIndex}
-            initialScrollIndex={0}
             getItemLayout={(_, index) => ({
-              length: styles.heroSlide.width,
-              offset: styles.heroSlide.width * index,
+              length: HERO_WIDTH,
+              offset: HERO_WIDTH * index,
               index,
             })}
             onMomentumScrollEnd={(event) => {
-              const nextIndex = Math.round(event.nativeEvent.contentOffset.x / event.nativeEvent.layoutMeasurement.width);
+              const nextIndex = Math.round(
+                event.nativeEvent.contentOffset.x / event.nativeEvent.layoutMeasurement.width,
+              );
               setActiveIndex(nextIndex);
             }}
             renderItem={({ item }) => (
@@ -78,14 +95,11 @@ export function DressDetailScreen() {
             )}
           />
 
-          <View style={styles.heroOverlay}>
+          <View style={styles.heroNav}>
             <Pressable onPress={() => router.back()} style={styles.iconButton}>
               <Ionicons name="chevron-back" size={18} color={Colors.ink} />
             </Pressable>
-            <Pressable
-              onPress={() => toggleWishlist(dress.id)}
-              style={styles.iconButton}
-            >
+            <Pressable onPress={handleWishlistPress} style={styles.iconButton}>
               <Ionicons
                 name={isWishlisted ? 'heart' : 'heart-outline'}
                 size={18}
@@ -94,50 +108,48 @@ export function DressDetailScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.dots}>
-            {images.map((_, index) => (
-              <View
-                key={index}
-                style={[
-                  styles.dot,
-                  index === activeIndex ? styles.dotActive : styles.dotInactive,
-                ]}
-              />
-            ))}
+          <View style={styles.heroOverlay}>
+            <View style={styles.customTag}>
+              <Text style={styles.customTagText}>Custom sizing available</Text>
+            </View>
+            <Text style={styles.heroTitle}>{dress.title}</Text>
+            <Text style={styles.heroSub}>by {tailor.shopName}</Text>
           </View>
+
+          {images.length > 1 ? (
+            <View style={styles.dots}>
+              {images.map((_, index) => (
+                <View
+                  key={index}
+                  style={[styles.dot, index === activeIndex ? styles.dotActive : styles.dotInactive]}
+                />
+              ))}
+            </View>
+          ) : null}
         </View>
 
         {images.length > 1 ? (
-          <View style={styles.galleryWrap}>
-            <View style={styles.galleryHeader}>
-              <Text style={styles.sectionHeading}>Gallery</Text>
-              <Text style={styles.galleryCount}>{images.length} photos</Text>
-            </View>
-            <FlatList
-              data={images}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyExtractor={(item, index) => `thumb-${item}-${index}`}
-              contentContainerStyle={styles.galleryRail}
-              renderItem={({ item, index }) => (
-                <Pressable
-                  onPress={() => {
-                    setActiveIndex(index);
-                    heroListRef.current?.scrollToIndex({ index, animated: true });
-                  }}
-                  style={[
-                    styles.thumbnailFrame,
-                    index === activeIndex ? styles.thumbnailFrameActive : styles.thumbnailFrameInactive,
-                  ]}>
-                  <Image source={{ uri: item }} style={styles.thumbnailImage} contentFit="cover" />
-                </Pressable>
-              )}
-            />
-          </View>
+          <FlatList
+            data={images}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(item, index) => `thumb-${item}-${index}`}
+            contentContainerStyle={styles.thumbRail}
+            renderItem={({ item, index }) => (
+              <Pressable
+                onPress={() => {
+                  setActiveIndex(index);
+                  heroRef.current?.scrollToIndex({ index, animated: true });
+                }}
+                style={[styles.thumb, index === activeIndex ? styles.thumbActive : styles.thumbInactive]}
+              >
+                <Image source={{ uri: item }} style={styles.thumbImg} contentFit="cover" />
+              </Pressable>
+            )}
+          />
         ) : null}
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-          <Text style={styles.title}>{dress.title}</Text>
+        <View style={styles.content}>
           <View style={styles.priceRow}>
             <Text style={styles.price}>
               GHS {dress.price.toLocaleString('en-GH', { minimumFractionDigits: 2 })}
@@ -151,14 +163,7 @@ export function DressDetailScreen() {
 
           <Pressable style={styles.tailorCard} onPress={() => router.push(`/tailor/${tailor.id}`)}>
             <View style={styles.tailorAvatar}>
-              <Text style={styles.tailorInitials}>
-                {tailor.shopName
-                  .split(' ')
-                  .map((word) => word[0])
-                  .slice(0, 2)
-                  .join('')
-                  .toUpperCase()}
-              </Text>
+              <Text style={styles.tailorInitials}>{getInitials(tailor.shopName)}</Text>
             </View>
             <View style={styles.tailorBody}>
               <Text style={styles.tailorShop}>{tailor.shopName}</Text>
@@ -170,7 +175,7 @@ export function DressDetailScreen() {
               </View>
               {tailor.isVerified ? (
                 <View style={styles.verifiedBadge}>
-                  <Text style={styles.verifiedText}>✓ Verified tailor</Text>
+                  <Text style={styles.verifiedText}>Verified tailor</Text>
                 </View>
               ) : null}
             </View>
@@ -193,21 +198,23 @@ export function DressDetailScreen() {
 
           <Text style={styles.sizeLabel}>SELECT SIZE</Text>
           <View style={styles.sizeWrap}>
-            {dress.sizeOptions.map((size) => (
-              <SizeBox key={size} label={size} selected={selectedSize === size} onPress={() => setSelectedSize(size)} />
+            {sizes.map((size) => (
+              <SizeBox
+                key={size}
+                label={size}
+                selected={selectedSize === size}
+                onPress={() => setSelectedSize(size)}
+                wide={size === 'My measurements'}
+              />
             ))}
-            <SizeBox
-              label="My measurements"
-              selected={selectedSize === 'My measurements'}
-              onPress={() => {
-                setSelectedSize('My measurements');
-              }}
-            />
           </View>
 
-          {selectedProfile ? (
+          {showMeasurements ? (
             <View style={styles.measurementSummary}>
-              <MeasurementProfileCard profile={selectedProfile} onPress={() => router.push('/measurements')} />
+              <MeasurementProfileCard
+                profile={activeMeasurementProfile}
+                onPress={() => router.push('/measurements')}
+              />
             </View>
           ) : null}
 
@@ -217,10 +224,13 @@ export function DressDetailScreen() {
               Describe your design, attach reference images, and the tailor will make it for you.
             </Text>
             <View style={styles.customButtonWrap}>
-              <Button label="Message tailor" variant="secondary" onPress={() => router.push('/messages')} />
+              <ButtonText label="Message tailor" onPress={() => router.push('/messages')} />
             </View>
             <View style={styles.customButtonWrap}>
-              <Button label="Request custom style →" variant="secondary" onPress={() => router.push(`/order-flow?dressId=${dress.id}&tailorId=${tailor.id}&custom=1`)} />
+              <ButtonText
+                label="Request custom style"
+                onPress={() => router.push(`/order-flow?dressId=${dress.id}&tailorId=${tailor.id}&custom=1`)}
+              />
             </View>
           </View>
 
@@ -233,29 +243,58 @@ export function DressDetailScreen() {
           {reviews.slice(0, 2).map((review) => (
             <ReviewCard key={review.reviewerName} review={review} />
           ))}
-        </ScrollView>
-      </View>
+        </View>
+      </ScrollView>
 
       <View style={styles.stickyCta}>
-        <Button
-          label={`Order now — GHS ${orderAmount.toLocaleString('en-GH', { minimumFractionDigits: 2 })}`}
+        <Pressable
+          style={({ pressed }) => [styles.orderBtnWrap, pressed && styles.orderBtnPressed]}
           onPress={() =>
-            router.push(
-              `/order-flow?dressId=${dress.id}&tailorId=${tailor.id}&size=${selectedSize}`,
-            )
+            router.push(`/order-flow?dressId=${dress.id}&tailorId=${tailor.id}&size=${selectedSize}`)
           }
-        />
+        >
+          <View style={styles.orderBtn}>
+            <Text style={styles.orderLabel}>Order now</Text>
+            <View style={styles.orderIconWrap}>
+              <Ionicons name="arrow-forward" size={18} color={Colors.gold} />
+            </View>
+          </View>
+        </Pressable>
       </View>
     </SafeAreaView>
   );
 }
 
-function SizeBox({ label, selected, onPress }) {
+function getInitials(name) {
+  return name
+    .split(' ')
+    .map((word) => word[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+}
+
+function SizeBox({ label, selected, onPress, wide }) {
   return (
-    <Pressable onPress={onPress} style={[styles.sizeBox, selected ? styles.sizeBoxActive : styles.sizeBoxInactive]}>
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.sizeBox,
+        wide ? styles.sizeBoxWide : null,
+        selected ? styles.sizeBoxActive : styles.sizeBoxInactive,
+      ]}
+    >
       <Text style={[styles.sizeText, selected ? styles.sizeTextActive : styles.sizeTextInactive]}>
         {label}
       </Text>
+    </Pressable>
+  );
+}
+
+function ButtonText({ label, onPress }) {
+  return (
+    <Pressable onPress={onPress} style={styles.buttonText}>
+      <Text style={styles.buttonTextLabel}>{label}</Text>
     </Pressable>
   );
 }
@@ -265,38 +304,36 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.cream,
   },
-  flex: {
-    flex: 1,
+  page: {
+    paddingBottom: 140,
   },
   hero: {
-    height: 300,
+    height: 320,
     backgroundColor: Colors.creamDark,
   },
   heroSlide: {
-    width: 360,
-    height: 300,
+    width: HERO_WIDTH,
+    height: 320,
     backgroundColor: Colors.creamDark,
   },
   heroImage: {
     width: '100%',
     height: '100%',
-    backgroundColor: Colors.creamDark,
   },
-  heroOverlay: {
+  heroNav: {
     position: 'absolute',
-    top: 0,
+    top: 14,
     left: 0,
     right: 0,
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 12,
   },
   iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.white,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(253,250,245,0.92)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -305,99 +342,119 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
+  heroOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    paddingTop: 44,
+  },
+  customTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(184,146,42,0.82)',
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  customTagText: {
+    fontFamily: Typography.bodyMedium,
+    fontSize: 10,
+    color: Colors.cream,
+    letterSpacing: 0.4,
+  },
+  heroTitle: {
+    fontFamily: Typography.display,
+    fontSize: 24,
+    fontWeight: '300',
+    color: Colors.cream,
+    lineHeight: 30,
+  },
+  heroSub: {
+    fontFamily: Typography.body,
+    fontSize: 12,
+    color: 'rgba(253,250,245,0.7)',
+    marginTop: 3,
+    fontWeight: '300',
+  },
   dots: {
     position: 'absolute',
-    bottom: 12,
+    bottom: 58,
     left: 0,
     right: 0,
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 4,
+    gap: 5,
   },
   dot: {
     borderRadius: 3,
   },
   dotActive: {
-    width: 6,
-    height: 6,
-    backgroundColor: Colors.gold,
+    width: 24,
+    height: 3,
+    backgroundColor: Colors.goldLight,
   },
   dotInactive: {
-    width: 4,
-    height: 4,
-    backgroundColor: Colors.creamDark,
+    width: 18,
+    height: 3,
+    backgroundColor: 'rgba(253,250,245,0.4)',
   },
-  galleryWrap: {
-    marginTop: 14,
-  },
-  galleryHeader: {
+  thumbRail: {
     paddingHorizontal: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    paddingTop: 14,
+    paddingBottom: 2,
+    gap: 8,
   },
-  galleryCount: {
-    color: Colors.muted,
-    fontFamily: Typography.body,
-    fontSize: 11,
-  },
-  galleryRail: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    gap: 10,
-  },
-  thumbnailFrame: {
-    width: 72,
-    height: 72,
-    borderRadius: 14,
+  thumb: {
+    width: 60,
+    height: 60,
+    borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1.5,
   },
-  thumbnailFrameActive: {
+  thumbActive: {
     borderColor: Colors.gold,
   },
-  thumbnailFrameInactive: {
-    borderColor: Colors.goldBorder,
+  thumbInactive: {
+    borderColor: Colors.goldLight,
   },
-  thumbnailImage: {
+  thumbImg: {
     width: '100%',
     height: '100%',
   },
   content: {
     paddingHorizontal: 16,
-    paddingBottom: 120,
-  },
-  title: {
-    marginTop: 14,
-    color: Colors.ink,
-    fontFamily: Typography.display,
-    fontSize: 20,
+    paddingTop: 12,
   },
   priceRow: {
-    marginTop: 8,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
+    flexWrap: 'wrap',
   },
   price: {
+    fontFamily: Typography.display,
+    fontSize: 28,
+    fontWeight: '300',
     color: Colors.gold,
-    fontFamily: Typography.bodyMedium,
-    fontSize: 22,
+    letterSpacing: -0.4,
   },
   badge: {
-    backgroundColor: Colors.goldPale,
-    borderRadius: 999,
-    paddingHorizontal: 8,
+    backgroundColor: Colors.goldLight,
+    borderRadius: 20,
+    paddingHorizontal: 10,
     paddingVertical: 3,
   },
   badgeText: {
-    color: Colors.gold,
     fontFamily: Typography.bodyMedium,
     fontSize: 10,
+    fontWeight: '500',
+    color: Colors.gold,
   },
   tailorCard: {
-    marginTop: 12,
+    marginTop: 14,
     backgroundColor: Colors.goldPale,
     borderRadius: 12,
     borderWidth: 1,
@@ -449,7 +506,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   verifiedText: {
-    color: Colors.white,
+    color: Colors.teal,
     fontFamily: Typography.bodyMedium,
     fontSize: 10,
   },
@@ -504,12 +561,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sizeBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+    minWidth: 44,
+    height: 44,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
+    borderWidth: 0.5,
+    paddingHorizontal: 14,
+  },
+  sizeBoxWide: {
+    minWidth: 0,
   },
   sizeBoxActive: {
     backgroundColor: Colors.gold,
@@ -531,24 +592,46 @@ const styles = StyleSheet.create({
     fontFamily: Typography.body,
   },
   measurementSummary: {
-    marginTop: 8,
+    marginTop: 10,
   },
   customBlock: {
     marginTop: 16,
+    backgroundColor: Colors.ink,
+    borderRadius: 16,
+    padding: 18,
   },
   customTitle: {
-    color: Colors.ink,
-    fontFamily: Typography.bodyMedium,
-    fontSize: 13,
+    fontFamily: Typography.display,
+    fontSize: 20,
+    fontWeight: '300',
+    color: Colors.cream,
+    letterSpacing: 0.2,
   },
   customSubtitle: {
     marginTop: 6,
-    color: Colors.muted,
+    color: 'rgba(253,250,245,0.6)',
     fontFamily: Typography.body,
     fontSize: 12,
+    lineHeight: 19,
+    fontWeight: '300',
   },
   customButtonWrap: {
     marginTop: 10,
+  },
+  buttonText: {
+    minHeight: 48,
+    borderRadius: 10,
+    borderWidth: 0.5,
+    borderColor: 'rgba(253,250,245,0.28)',
+    backgroundColor: 'rgba(253,250,245,0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  buttonTextLabel: {
+    color: Colors.cream,
+    fontFamily: Typography.bodyMedium,
+    fontSize: 12,
   },
   reviewsHeader: {
     marginTop: 20,
@@ -572,6 +655,72 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 12,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  wishBtn: {
+    width: 50,
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: Colors.white,
+    borderWidth: 0.5,
+    borderColor: Colors.goldBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderBtnWrap: {
+    width: 220,
+    height: 48,
+    borderRadius: 16,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  orderBtnPressed: {
+    opacity: 0.92,
+    transform: [{ scale: 0.99 }],
+  },
+  orderBtn: {
+    flex: 1,
+    height: '100%',
+    borderRadius: 16,
+    backgroundColor: Colors.ink,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  orderIconWrap: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderLabel: {
+    color: Colors.white,
+    fontFamily: Typography.bodyMedium,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  emptyTitle: {
+    color: Colors.ink,
+    fontFamily: Typography.display,
+    fontSize: 18,
+    marginBottom: 12,
   },
 });
 

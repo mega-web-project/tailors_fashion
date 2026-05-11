@@ -112,6 +112,7 @@ export function OrderFlowScreen() {
         {step === 0 ? (
           <View style={styles.section}>
             <View style={styles.summaryCard}>
+              <View style={styles.summaryAccent} />
               <View style={styles.summaryRow}>
                 <Image source={{ uri: dress.photos[0] }} style={styles.summaryThumb} />
                 <View style={styles.summaryBody}>
@@ -194,6 +195,7 @@ export function OrderFlowScreen() {
         {step === 2 ? (
           <View style={styles.section}>
             <View style={styles.summaryCard}>
+              <View style={styles.summaryAccent} />
               <Text style={styles.summaryTitle}>{dress.title}</Text>
               <Text style={styles.summaryPrice}>
                 GHS {dress.price.toLocaleString('en-GH', { minimumFractionDigits: 2 })}
@@ -341,10 +343,22 @@ const styles = StyleSheet.create({
   },
   summaryCard: {
     backgroundColor: Colors.white,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.goldBorder,
+    overflow: 'hidden',
     padding: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  summaryAccent: {
+    height: 3,
+    borderRadius: 999,
+    backgroundColor: Colors.gold,
+    marginBottom: 12,
   },
   summaryRow: {
     flexDirection: 'row',

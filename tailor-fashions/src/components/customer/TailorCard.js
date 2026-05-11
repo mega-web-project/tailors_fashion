@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 
 import { Colors } from '@/src/theme/colors';
 import { Typography } from '@/src/theme/typography';
@@ -15,25 +16,50 @@ function TailorCardBase({ tailor, onPress }) {
 
   return (
     <Pressable onPress={onPress} style={styles.card}>
-      <View style={styles.avatar}>
-        <Text style={styles.initials}>{initials}</Text>
+      <View style={styles.imageWrap}>
+        <Image
+          source={{ uri: tailor.avatarImage || tailor.coverImage }}
+          style={styles.image}
+          contentFit="cover"
+          transition={180}
+        />
+        <View style={styles.imageScrim} />
+        <View style={styles.topAccent} />
         {tailor.isVerified ? (
           <View style={styles.verifiedBadge}>
-            <Ionicons name="checkmark" size={10} color={Colors.white} />
+            <Ionicons name="checkmark" size={9} color={Colors.white} />
           </View>
         ) : null}
+        <View style={styles.avatarChip}>
+          <Text style={styles.initials}>{initials}</Text>
+        </View>
       </View>
-      <Text style={styles.name} numberOfLines={1}>
-        {tailor.shopName}
-      </Text>
-      <Text style={styles.specialties} numberOfLines={1}>
-        {tailor.specialties.join(' • ')}
-      </Text>
-      <View style={styles.ratingRow}>
-        <Ionicons name="star" size={10} color={Colors.gold} />
-        <Text style={styles.ratingText}>
-          {tailor.rating.toFixed(1)} ({tailor.reviewCount})
+
+      <View style={styles.body}>
+        <Text style={styles.name} numberOfLines={1}>
+          {tailor.shopName}
         </Text>
+
+        <View style={styles.ratingPill}>
+          <Ionicons name="star" size={10} color={Colors.gold} />
+          <Text style={styles.ratingText}>
+            {tailor.rating.toFixed(1)} ({tailor.reviewCount})
+          </Text>
+        </View>
+
+        <Text style={styles.specialties} numberOfLines={2}>
+          {tailor.specialties.join(' • ')}
+        </Text>
+
+        <View style={styles.footerRow}>
+          <View style={styles.locationPill}>
+            <Ionicons name="pin-outline" size={10} color={Colors.muted} />
+            <Text style={styles.locationText} numberOfLines={1}>
+              {tailor.location}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={12} color={Colors.gold} />
+        </View>
       </View>
     </Pressable>
   );
@@ -43,60 +69,122 @@ export const TailorCard = memo(TailorCardBase);
 
 const styles = StyleSheet.create({
   card: {
-    width: 140,
-    marginRight: 10,
+    width: 176,
+    marginRight: 12,
     backgroundColor: Colors.white,
-    borderRadius: 12,
-    borderWidth: 0.5,
+    borderRadius: 18,
+    borderWidth: 1,
     borderColor: Colors.goldBorder,
-    padding: 12,
-    alignItems: 'center',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 3,
   },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.goldPale,
-    alignItems: 'center',
-    justifyContent: 'center',
+  imageWrap: {
+    height: 112,
+    backgroundColor: Colors.creamDark,
   },
-  initials: {
-    color: Colors.gold,
-    fontFamily: Typography.bodyMedium,
-    fontSize: 16,
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+  imageScrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(26,18,9,0.22)',
+  },
+  topAccent: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    width: 42,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: Colors.gold,
   },
   verifiedBadge: {
     position: 'absolute',
-    right: -1,
-    bottom: -1,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    top: 12,
+    right: 12,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: Colors.tealLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarChip: {
+    position: 'absolute',
+    bottom: -18,
+    left: 12,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.goldBorder,
+  },
+  initials: {
+    color: Colors.gold,
+    fontFamily: Typography.bodyMedium,
+    fontSize: 14,
+  },
+  body: {
+    paddingHorizontal: 14,
+    paddingTop: 26,
+    paddingBottom: 14,
+  },
   name: {
-    marginTop: 8,
     color: Colors.ink,
     fontFamily: Typography.bodyMedium,
-    fontSize: 13,
-    textAlign: 'center',
+    fontSize: 14,
   },
-  specialties: {
-    marginTop: 2,
-    color: Colors.muted,
-    fontFamily: Typography.body,
-    fontSize: 10,
-    textAlign: 'center',
-  },
-  ratingRow: {
+  ratingPill: {
     marginTop: 6,
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
+    backgroundColor: Colors.goldPale,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   ratingText: {
+    color: Colors.inkSoft,
+    fontFamily: Typography.body,
+    fontSize: 10,
+  },
+  specialties: {
+    marginTop: 10,
+    minHeight: 32,
+    color: Colors.inkSoft,
+    fontFamily: Typography.body,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  footerRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  locationPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Colors.cream,
+  },
+  locationText: {
+    flex: 1,
     color: Colors.muted,
     fontFamily: Typography.body,
     fontSize: 10,

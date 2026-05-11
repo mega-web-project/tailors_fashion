@@ -10,20 +10,8 @@ import { Typography } from '@/src/theme/typography';
 import { DressCard } from '@/src/components/customer/DressCard';
 import { TailorCard } from '@/src/components/customer/TailorCard';
 import { SectionLabel } from '@/src/components/shared/SectionLabel';
+import { STYLE_CATEGORIES, isAllStyles } from '@/src/constants/styleCategories';
 import { useCustomerStore } from '@/src/store/customerStore';
-
-const styleCategories = [
-  'Ankara',
-  'Bridal',
-  'Kente',
-  'Corporate',
-  'Traditional',
-  'Aso-oke',
-  'Casual',
-  'Maternity',
-  'Kids',
-  'Embroidery',
-];
 
 export function HomeScreen() {
   const router = useRouter();
@@ -43,12 +31,20 @@ export function HomeScreen() {
     }, [refreshFeed]),
   );
 
-  const trendingDresses = dresses.filter((dress) => dress.isAvailable).slice(0, 6);
+  const styleFilter = (item) => matchesStyleCategory(item, selectedCategory);
+  const trendingDresses = dresses.filter((dress) => dress.isAvailable && styleFilter(dress)).slice(0, 6);
   const newArrivals = [...dresses]
-    .filter((dress) => dress.isAvailable)
+    .filter((dress) => dress.isAvailable && styleFilter(dress))
     .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt))
     .slice(0, 6);
-  const personalized = dresses.filter((dress) => dress.category === selectedCategory).slice(0, 6);
+  const personalized = isAllStyles(selectedCategory)
+    ? dresses.slice(0, 6)
+    : dresses.filter((dress) => styleFilter(dress)).slice(0, 6);
+  const personalizedFeed = personalized.length > 0 ? personalized : dresses.slice(0, 6);
+  const filteredTailors = isAllStyles(selectedCategory)
+    ? tailors
+    : tailors.filter((tailor) => matchesTailorStyle(tailor, selectedCategory));
+  const tailorFeed = filteredTailors.length > 0 ? filteredTailors : tailors;
 
   return (
     <SafeAreaView style={styles.scaffold}>
@@ -73,7 +69,7 @@ export function HomeScreen() {
 
         <SectionLabel text="Shop by style" />
         <FlatList
-          data={styleCategories}
+          data={STYLE_CATEGORIES}
           horizontal
           showsHorizontalScrollIndicator={false}
           keyExtractor={(item) => item}
@@ -82,7 +78,10 @@ export function HomeScreen() {
             <StyleChip
               label={item}
               selected={selectedCategory === item}
-              onPress={() => setSelectedCategory(item)}
+              onPress={() => {
+                setSelectedCategory(item);
+                router.push({ pathname: '/search', params: { category: item } });
+              }}
             />
           )}
         />
@@ -106,7 +105,7 @@ export function HomeScreen() {
 
         <SectionLabel text="Featured tailors" actionLabel="See all" onAction={() => router.push('/search')} />
         <FlatList
-          data={tailors}
+          data={tailorFeed}
           horizontal
           showsHorizontalScrollIndicator={false}
           keyExtractor={(item) => item.id}
@@ -135,7 +134,7 @@ export function HomeScreen() {
 
         <SectionLabel text="Based on your style" />
         <FlatList
-          data={personalized.length > 0 ? personalized : dresses.slice(0, 4)}
+          data={personalizedFeed}
           horizontal
           showsHorizontalScrollIndicator={false}
           keyExtractor={(item) => item.id}
@@ -162,6 +161,52 @@ function StyleChip({ label, selected, onPress }) {
       </Text>
     </Pressable>
   );
+}
+
+function matchesStyleCategory(item, category) {
+  if (isAllStyles(category)) {
+    return true;
+  }
+
+  const normalizedCategory = normalizeStyleCategory(category);
+
+  if (item.category === normalizedCategory || item.category === category) {
+    return true;
+  }
+
+  if (category === 'Kente') {
+    const fabric = `${item.fabricType ?? ''} ${item.title ?? ''} ${item.description ?? ''}`.toLowerCase();
+    return fabric.includes('kente');
+  }
+
+  return false;
+}
+
+function matchesTailorStyle(tailor, category) {
+  if (isAllStyles(category)) {
+    return true;
+  }
+
+  const normalizedCategory = normalizeStyleCategory(category);
+  const specialties = (tailor.specialties ?? []).join(' ').toLowerCase();
+
+  if (specialties.includes(category.toLowerCase()) || specialties.includes(normalizedCategory.toLowerCase())) {
+    return true;
+  }
+
+  if (category === 'Kente') {
+    return specialties.includes('traditional');
+  }
+
+  return false;
+}
+
+function normalizeStyleCategory(category) {
+  if (category === 'Kente') {
+    return 'Traditional';
+  }
+
+  return category;
 }
 
 const styles = StyleSheet.create({

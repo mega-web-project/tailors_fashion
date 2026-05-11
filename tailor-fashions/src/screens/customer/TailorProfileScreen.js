@@ -1,10 +1,8 @@
-import { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
 
 import { Colors } from '@/src/theme/colors';
 import { Typography } from '@/src/theme/typography';
@@ -12,111 +10,153 @@ import { DressCard } from '@/src/components/customer/DressCard';
 import { ReviewCard } from '@/src/components/customer/ReviewCard';
 import { Button } from '@/src/components/ui/button';
 import { useCustomerStore } from '@/src/store/customerStore';
+import { getTailorChatConversationId } from '@/src/services/chat.service';
 
 export function TailorProfileScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const tailor = useCustomerStore((state) => state.getTailorById(params.tailorId)) || useCustomerStore((state) => state.featuredTailors[0]);
+  const tailorId = params.tailorId;
+  const featuredTailors = useCustomerStore((state) => state.featuredTailors);
+  const tailorFromStore = useCustomerStore((state) => state.getTailorById(tailorId));
+  const tailor = tailorFromStore || featuredTailors[0];
   const dresses = useCustomerStore((state) => state.dresses);
   const reviews = useCustomerStore((state) => state.reviews);
-  const refreshFeed = useCustomerStore((state) => state.refreshFeed);
-  const [activeTab, setActiveTab] = useState('Portfolio');
-
-  useFocusEffect(() => {
-    refreshFeed();
-    return undefined;
-  });
 
   const listings = dresses.filter((dress) => dress.tailorId === tailor.id);
+  const portfolio = tailor.portfolioImages?.length
+    ? tailor.portfolioImages
+    : listings.flatMap((item) => item.photos).slice(0, 6);
+  const displayReviews = reviews.slice(0, 3);
+  const heroImage = tailor.coverImage || tailor.avatarImage;
 
   return (
-    <SafeAreaView style={styles.scaffold}>
+    <SafeAreaView style={styles.scaffold} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.hero}>
+          <Image source={{ uri: heroImage }} style={styles.heroImage} contentFit="cover" />
+          <View style={styles.heroScrim} />
+
           <Pressable onPress={() => router.back()} style={styles.backButton}>
             <Ionicons name="chevron-back" size={18} color={Colors.white} />
           </Pressable>
 
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {tailor.shopName
-                .split(' ')
-                .map((word) => word[0])
-                .slice(0, 2)
-                .join('')
-                .toUpperCase()}
-            </Text>
-          </View>
-          <Text style={styles.shopName}>{tailor.shopName}</Text>
-          <Text style={styles.location}>{tailor.location}</Text>
+          <View style={styles.heroBottom}>
+            <View style={styles.heroCard}>
+              <View style={styles.avatarWrap}>
+                <Image
+                  source={{ uri: tailor.avatarImage || heroImage }}
+                  style={styles.avatarImage}
+                  contentFit="cover"
+                />
+              </View>
 
-          <View style={styles.statsRow}>
-            <Stat value={tailor.rating.toFixed(1)} label="Rating" star />
-            <Stat value={tailor.reviewCount} label="Reviews" />
-            <Stat value={`${tailor.experienceYears} yrs`} label="Experience" />
-          </View>
-
-          {tailor.isVerified ? (
-            <View style={styles.verifiedPill}>
-              <Text style={styles.verifiedText}>✓ Verified tailor</Text>
+              <View style={styles.heroTextBlock}>
+                <View style={styles.nameRow}>
+                  <Text style={styles.shopName}>{tailor.shopName}</Text>
+                  {tailor.isVerified ? (
+                    <View style={styles.verifiedBadge}>
+                      <Ionicons name="checkmark" size={10} color={Colors.white} />
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.location}>{tailor.location}</Text>
+                <Text style={styles.bio} numberOfLines={3}>
+                  Premium tailoring, refined finishing, and custom pieces made for weddings, events, and
+                  everyday elegance.
+                </Text>
+              </View>
             </View>
-          ) : null}
+
+            <View style={styles.statsRow}>
+              <Stat value={tailor.rating.toFixed(1)} label="Rating" star />
+              <Stat value={tailor.reviewCount} label="Reviews" />
+              <Stat value={`${tailor.experienceYears} yrs`} label="Experience" />
+            </View>
+          </View>
         </View>
 
-        <View style={styles.tabRow}>
-          {['Portfolio', 'Listings', 'Reviews'].map((item) => (
-            <Pressable key={item} onPress={() => setActiveTab(item)} style={styles.tabCell}>
-              <Text style={[styles.tabText, activeTab === item ? styles.tabTextActive : styles.tabTextInactive]}>
-                {item}
-              </Text>
-              <View style={[styles.tabUnderline, activeTab === item ? styles.tabUnderlineActive : styles.tabUnderlineHidden]} />
-            </Pressable>
-          ))}
+        <Section title="Specialties" />
+        <View style={styles.section}>
+          <View style={styles.chipRow}>
+            {tailor.specialties.map((item) => (
+              <Pill key={item} label={item} />
+            ))}
+          </View>
         </View>
 
-        {activeTab === 'Portfolio' ? (
-          <FlatList
-            data={tailor.portfolioImages}
-            numColumns={3}
-            keyExtractor={(item, index) => `${item}-${index}`}
-            scrollEnabled={false}
-            columnWrapperStyle={styles.portfolioRow}
-            contentContainerStyle={styles.portfolioGrid}
-            renderItem={({ item }) => (
-              <Pressable style={styles.portfolioCell}>
+        <Section title="Portfolio" />
+        <FlatList
+          data={portfolio}
+          numColumns={3}
+          keyExtractor={(item, index) => `${item}-${index}`}
+          scrollEnabled={false}
+          columnWrapperStyle={styles.portfolioRow}
+          contentContainerStyle={styles.portfolioGrid}
+          renderItem={({ item, index }) => {
+            const linkedDress = listings.length > 0 ? listings[index % listings.length] : null;
+
+            return (
+              <Pressable
+                style={styles.portfolioCell}
+                onPress={() => {
+                  if (linkedDress) {
+                    router.push(`/dress/${linkedDress.id}`);
+                  }
+                }}>
                 <Image source={{ uri: item }} style={styles.portfolioImage} contentFit="cover" />
               </Pressable>
-            )}
-          />
-        ) : null}
+            );
+          }}
+        />
 
-        {activeTab === 'Listings' ? (
-          <View style={styles.listingsWrap}>
-            {listings.map((item) => (
-              <DressCard
-                key={item.id}
-                dress={item}
-                layout="grid"
-                onPress={() => router.push(`/dress/${item.id}`)}
-                onWishlist={() => {}}
-              />
-            ))}
-          </View>
-        ) : null}
+        <Section title="Listings" actionLabel="See all" onAction={() => router.push('/search')} />
+        <View style={styles.section}>
+          {listings.length > 0 ? (
+            <FlatList
+              data={listings}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.listingRail}
+              renderItem={({ item }) => (
+                <DressCard
+                  dress={item}
+                  layout="grid"
+                  onPress={() => router.push(`/dress/${item.id}`)}
+                  onWishlist={() => {}}
+                />
+              )}
+            />
+          ) : (
+            <Text style={styles.emptyText}>No active listings yet.</Text>
+          )}
+        </View>
 
-        {activeTab === 'Reviews' ? (
+        <Section title="Recent reviews" actionLabel="See all" onAction={() => router.push('/reviews')} />
+        <View style={styles.section}>
           <View style={styles.reviewsWrap}>
-            {reviews.map((review) => (
-              <ReviewCard key={review.reviewerName} review={review} />
+            {displayReviews.map((review) => (
+              <ReviewCard key={`${review.reviewerName}-${review.createdAt}`} review={review} />
             ))}
           </View>
-        ) : null}
+        </View>
       </ScrollView>
 
       <View style={styles.stickyCta}>
         <Button
-          label="Book this tailor for a custom style"
+          label="Message tailor"
+          variant="secondary"
+          onPress={() =>
+            router.push(
+              `/messaging/${getTailorChatConversationId(tailor.id)}?threadType=tailor&tailorId=${tailor.id}`,
+            )
+          }
+          style={styles.stickyCtaButton}
+        />
+        <Button
+          label="Book this tailor"
           onPress={() => router.push(`/order-flow?tailorId=${tailor.id}&custom=1`)}
+          style={styles.stickyCtaButton}
         />
       </View>
     </SafeAreaView>
@@ -135,69 +175,130 @@ function Stat({ value, label, star = false }) {
   );
 }
 
+function Section({ title, actionLabel, onAction }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {actionLabel ? (
+        <Pressable onPress={onAction}>
+          <Text style={styles.sectionAction}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function Pill({ label }) {
+  return (
+    <View style={styles.pill}>
+      <Text style={styles.pillText}>{label}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   scaffold: {
     flex: 1,
     backgroundColor: Colors.cream,
   },
   content: {
-    paddingBottom: 110,
+    paddingBottom: 128,
   },
   hero: {
+    height: 340,
     backgroundColor: Colors.heroDark,
-    paddingTop: 16,
-    paddingBottom: 24,
-    paddingHorizontal: 16,
-    alignItems: 'center',
+  },
+  heroImage: {
+    width: '100%',
+    height: '100%',
+  },
+  heroScrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(26,18,9,0.42)',
   },
   backButton: {
     position: 'absolute',
-    top: 16,
+    top: 14,
     left: 16,
     width: 36,
     height: 36,
     borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: Colors.goldPale,
+  heroBottom: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 16,
+  },
+  heroCard: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  avatarWrap: {
+    width: 74,
+    height: 74,
+    borderRadius: 20,
+    overflow: 'hidden',
     borderWidth: 2,
     borderColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
+    backgroundColor: Colors.goldPale,
   },
-  avatarText: {
-    color: Colors.gold,
-    fontFamily: Typography.bodyMedium,
-    fontSize: 24,
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  heroTextBlock: {
+    flex: 1,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
   },
   shopName: {
-    marginTop: 10,
     color: Colors.white,
     fontFamily: Typography.display,
-    fontSize: 20,
-    textAlign: 'center',
+    fontSize: 22,
+  },
+  verifiedBadge: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.tealLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   location: {
-    marginTop: 3,
-    color: 'rgba(255,255,255,0.55)',
+    marginTop: 4,
+    color: 'rgba(255,255,255,0.72)',
     fontFamily: Typography.body,
     fontSize: 12,
-    textAlign: 'center',
+  },
+  bio: {
+    marginTop: 10,
+    color: 'rgba(255,255,255,0.88)',
+    fontFamily: Typography.body,
+    fontSize: 13,
+    lineHeight: 19,
   },
   statsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 28,
     marginTop: 14,
+    flexDirection: 'row',
+    gap: 10,
   },
   statItem: {
-    alignItems: 'center',
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   statValueRow: {
     flexDirection: 'row',
@@ -210,82 +311,77 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   statLabel: {
-    color: 'rgba(255,255,255,0.55)',
+    marginTop: 2,
+    color: 'rgba(255,255,255,0.58)',
     fontFamily: Typography.body,
     fontSize: 10,
-    marginTop: 2,
   },
-  verifiedPill: {
-    marginTop: 10,
-    backgroundColor: 'rgba(42,148,121,0.2)',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-  },
-  verifiedText: {
-    color: Colors.tealLight,
-    fontFamily: Typography.bodyMedium,
-    fontSize: 11,
-  },
-  tabRow: {
-    backgroundColor: Colors.white,
+  sectionHeader: {
+    marginTop: 18,
+    marginHorizontal: 16,
+    marginBottom: 10,
     flexDirection: 'row',
-    borderBottomWidth: 0.5,
-    borderBottomColor: Colors.goldBorder,
-  },
-  tabCell: {
-    flex: 1,
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 14,
-    paddingBottom: 10,
   },
-  tabText: {
-    fontSize: 13,
+  sectionTitle: {
+    color: Colors.ink,
+    fontFamily: Typography.display,
+    fontSize: 18,
   },
-  tabTextActive: {
+  sectionAction: {
     color: Colors.gold,
     fontFamily: Typography.bodyMedium,
+    fontSize: 12,
   },
-  tabTextInactive: {
-    color: Colors.muted,
-    fontFamily: Typography.body,
+  section: {
+    paddingHorizontal: 16,
   },
-  tabUnderline: {
-    marginTop: 8,
-    height: 2,
-    width: '100%',
-    borderRadius: 1,
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  tabUnderlineActive: {
-    backgroundColor: Colors.gold,
+  pill: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: Colors.goldPale,
+    borderWidth: 1,
+    borderColor: Colors.goldBorder,
   },
-  tabUnderlineHidden: {
-    backgroundColor: 'transparent',
+  pillText: {
+    color: Colors.inkSoft,
+    fontFamily: Typography.bodyMedium,
+    fontSize: 12,
   },
   portfolioGrid: {
-    paddingTop: 2,
+    paddingHorizontal: 16,
   },
   portfolioRow: {
-    gap: 2,
+    gap: 6,
   },
   portfolioCell: {
     flex: 1,
     aspectRatio: 1,
+    borderRadius: 14,
+    overflow: 'hidden',
     backgroundColor: Colors.creamDark,
-    marginBottom: 2,
   },
   portfolioImage: {
     width: '100%',
     height: '100%',
-    backgroundColor: Colors.creamDark,
   },
-  listingsWrap: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
+  listingRail: {
+    paddingRight: 4,
   },
   reviewsWrap: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
+    gap: 10,
+  },
+  emptyText: {
+    color: Colors.muted,
+    fontFamily: Typography.body,
+    fontSize: 13,
   },
   stickyCta: {
     position: 'absolute',
@@ -298,6 +394,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 12,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  stickyCtaButton: {
+    flex: 1,
   },
 });
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
@@ -11,18 +11,21 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { Colors } from '@/src/theme/colors';
 import { Typography } from '@/src/theme/typography';
 import { DressCard } from '@/src/components/customer/DressCard';
 import { Button } from '@/src/components/ui/button';
+import { STYLE_CATEGORIES, isAllStyles } from '@/src/constants/styleCategories';
 import { useCustomerStore } from '@/src/store/customerStore';
 
-const filterTypes = ['Category', 'Price range', 'Location', 'Rating', 'Fabric type'];
-
 export function SearchScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams();
   const dresses = useCustomerStore((state) => state.dresses);
   const searchQuery = useCustomerStore((state) => state.searchQuery);
+  const selectedCategory = useCustomerStore((state) => state.selectedCategory);
   const setSearchQuery = useCustomerStore((state) => state.setSearchQuery);
   const setFilters = useCustomerStore((state) => state.setFilters);
   const setSelectedCategory = useCustomerStore((state) => state.setSelectedCategory);
@@ -32,7 +35,23 @@ export function SearchScreen() {
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [location, setLocation] = useState('');
-  const [category, setCategory] = useState('Ankara');
+  const [category, setCategory] = useState(selectedCategory);
+  const routeCategory = Array.isArray(params.category) ? params.category[0] : params.category;
+
+  useEffect(() => {
+    if (!routeCategory) {
+      return undefined;
+    }
+
+    const nextCategory = routeCategory === 'Kente' ? 'Traditional' : routeCategory;
+    setCategory(nextCategory);
+    setSelectedCategory(nextCategory);
+    return undefined;
+  }, [routeCategory, setSelectedCategory]);
+
+  useEffect(() => {
+    setCategory(selectedCategory);
+  }, [selectedCategory]);
 
   const results = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -44,7 +63,7 @@ export function SearchScreen() {
           .toLowerCase()
           .includes(query);
 
-      const matchesCategory = !category || category === 'All' || dress.category === category;
+      const matchesCategory = isAllStyles(category) || matchesStyleCategory(dress, category);
       const matchesRating = !minRating || dress.rating >= Number(minRating);
       const matchesMinPrice = !minPrice || dress.price >= Number(minPrice);
       const matchesMaxPrice = !maxPrice || dress.price <= Number(maxPrice);
@@ -72,7 +91,8 @@ export function SearchScreen() {
   const clearAll = () => {
     setSearchQuery('');
     setFilters({});
-    setCategory('Ankara');
+    setSelectedCategory('All styles');
+    setCategory('All styles');
     setMinRating('4');
     setMinPrice('');
     setMaxPrice('');
@@ -100,7 +120,7 @@ export function SearchScreen() {
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRail}>
-          {filterTypes.map((item) => (
+          {['Category', 'Price range', 'Location', 'Rating'].map((item) => (
             <Pressable key={item} onPress={() => setActiveFilterSheet(item)} style={styles.filterChip}>
               <Text style={styles.filterChipText}>{item}</Text>
             </Pressable>
@@ -137,7 +157,7 @@ export function SearchScreen() {
               <DressCard
                 dress={item}
                 layout="grid"
-                onPress={() => {}}
+                onPress={() => router.push(`/dress/${item.id}`)}
                 onWishlist={() => {}}
               />
             </View>
@@ -163,6 +183,19 @@ export function SearchScreen() {
       />
     </SafeAreaView>
   );
+}
+
+function matchesStyleCategory(dress, category) {
+  if (isAllStyles(category)) {
+    return true;
+  }
+
+  if (category === 'Kente') {
+    const fabric = `${dress.fabricType ?? ''} ${dress.title ?? ''} ${dress.description ?? ''}`.toLowerCase();
+    return fabric.includes('kente') || dress.category === 'Traditional';
+  }
+
+  return dress.category === category;
 }
 
 function SkeletonCard() {
@@ -201,7 +234,7 @@ function FilterSheet({
         <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false}>
           <Text style={styles.sheetSection}>Category</Text>
           <View style={styles.sheetGrid}>
-            {['Ankara', 'Bridal', 'Kente', 'Corporate', 'Traditional', 'Casual'].map((item) => (
+            {STYLE_CATEGORIES.map((item) => (
               <Chip key={item} label={item} selected={category === item} onPress={() => setCategory(item)} />
             ))}
           </View>
