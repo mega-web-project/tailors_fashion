@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    match /users/{uid}/{allPaths=**} {
+      allow read, write: if isSelf(uid);
+    }
+
+    match /vendors/{vendorId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSelf(vendorId);
+    }
+
+    match /products/{productId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    match /documents/{allPaths=**} {
+      allow read, write: if signedIn();
+    }
+  }
+}

@@ -1,0 +1,95 @@
+import type { ProductListing, VendorPublicProfile } from '@/src/types/domain';
+
+export const featuredVendors: VendorPublicProfile[] = [
+  {
+    uid: 'vendor_1',
+    businessName: 'Maison Atelier',
+    brandName: 'Maison Atelier',
+    bio: 'Luxury custom tailoring and bridal couture with a modern West African edge.',
+    category: 'Bridal',
+    location: 'Lagos, Nigeria',
+    rating: 4.9,
+    reviewCount: 248,
+    responseTimeHours: 2,
+    startingPrice: 120,
+    deliveryDuration: '5-10 days',
+    coverImage:
+      'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1200&q=80',
+    logo: 'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=300&q=80',
+    verified: true,
+    featured: true,
+  },
+  {
+    uid: 'vendor_2',
+    businessName: 'Royal Stitch House',
+    brandName: 'Royal Stitch House',
+    bio: 'Bespoke menswear, statement kaftans, and premium ready-to-wear pieces.',
+    category: 'Menswear',
+    location: 'Accra, Ghana',
+    rating: 4.8,
+    reviewCount: 182,
+    responseTimeHours: 4,
+    startingPrice: 75,
+    deliveryDuration: '3-7 days',
+    coverImage:
+      'https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1200&q=80',
+    logo: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=300&q=80',
+    verified: true,
+    featured: true,
+  },
+];
+
+export const featuredProducts: ProductListing[] = [
+  {
+    id: 'product_1',
+    vendorId: 'vendor_1',
+    title: 'Midnight silk couture gown',
+    description: 'Hand-finished evening gown with sculpted waist and hidden corsetry.',
+    price: 240,
+    currency: 'USD',
+    category: 'Evening',
+    type: 'custom',
+    images: [
+      'https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1200&q=80',
+    ],
+    colors: ['Midnight', 'Gold'],
+    sizeRange: ['XS', 'S', 'M', 'L'],
+    tags: ['luxury', 'evening', 'custom'],
+    rating: 5,
+    reviewCount: 92,
+    inStock: true,
+    featured: true,
+    deliveryDays: 7,
+  },
+  {
+    id: 'product_2',
+    vendorId: 'vendor_2',
+    title: 'Embroidered kaftan set',
+    description: 'Luxury menswear with premium embroidery and tailored finishing.',
+    price: 130,
+    currency: 'USD',
+    category: 'Traditional',
+    type: 'ready-made',
+    images: [
+      'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1200&q=80',
+    ],
+    colors: ['Cream', 'Navy'],
+    sizeRange: ['S', 'M', 'L', 'XL'],
+    tags: ['menswear', 'traditional', 'premium'],
+    rating: 4.9,
+    reviewCount: 61,
+    inStock: true,
+    featured: true,
+    deliveryDays: 4,
+  },
+];
+
+export const styleCategories = [
+  'Bridal',
+  'Evening',
+  'Traditional',
+  'Menswear',
+  'Kidswear',
+  'Ready-made',
+  'Custom tailoring',
+];

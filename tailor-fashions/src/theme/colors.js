@@ -1,0 +1,25 @@
+export const Colors = {
+  cream: '#FBF7EF',
+  creamDark: '#F0E8D6',
+  white: '#FFFFFF',
+  heroDark: '#2A1E0A',
+  gold: '#C9973A',
+  goldLight: '#E8C57A',
+  goldPale: '#F9F0DC',
+  goldBorder: 'rgba(201,151,58,0.25)',
+  ink: '#1A1209',
+  inkSoft: '#3D2E14',
+  muted: '#8A7A62',
+  tealLight: '#2A9479',
+  tealText: '#085041',
+  pendingBg: '#F9F0DC',
+  pendingText: '#633806',
+  progressBg: '#FBF0DC',
+  progressText: '#854F0B',
+  error: '#D85A30',
+  errorPale: '#FEECEC',
+  shippedBg: '#E6F1FB',
+  shippedText: '#185FA5',
+};
+
+export default Colors;
