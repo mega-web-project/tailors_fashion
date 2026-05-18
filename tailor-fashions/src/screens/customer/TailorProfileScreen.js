@@ -15,25 +15,57 @@ import { getTailorChatConversationId } from '@/src/services/chat.service';
 export function TailorProfileScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const tailorId = params.tailorId;
+  const tailorId = Array.isArray(params.tailorId) ? params.tailorId[0] : params.tailorId;
   const featuredTailors = useCustomerStore((state) => state.featuredTailors);
   const tailorFromStore = useCustomerStore((state) => state.getTailorById(tailorId));
-  const tailor = tailorFromStore || featuredTailors[0];
-  const dresses = useCustomerStore((state) => state.dresses);
-  const reviews = useCustomerStore((state) => state.reviews);
+  const fallbackTailor = featuredTailors[0];
+  const tailor = tailorFromStore || fallbackTailor || {
+    id: tailorId || 'tailor',
+    shopName: 'Vendor shop',
+    specialties: [],
+    rating: 0,
+    reviewCount: 0,
+    isVerified: false,
+    avatarImage: null,
+    coverImage: null,
+    portfolioImages: [],
+    location: '',
+    experienceYears: 0,
+  };
+  const dresses = useCustomerStore((state) => (Array.isArray(state.dresses) ? state.dresses : []));
+  const reviews = useCustomerStore((state) => (Array.isArray(state.reviews) ? state.reviews : []));
 
   const listings = dresses.filter((dress) => dress.tailorId === tailor.id);
-  const portfolio = tailor.portfolioImages?.length
-    ? tailor.portfolioImages
-    : listings.flatMap((item) => item.photos).slice(0, 6);
+  const portfolio = Array.isArray(tailor.portfolioImages) && tailor.portfolioImages.length > 0
+    ? tailor.portfolioImages.filter(Boolean)
+    : (() => {
+        const images = [];
+        for (const item of listings) {
+          if (!Array.isArray(item.photos)) {
+            continue;
+          }
+
+          for (const photo of item.photos) {
+            if (photo) {
+              images.push(photo);
+            }
+
+            if (images.length >= 6) {
+              return images;
+            }
+          }
+        }
+
+        return images;
+      })();
   const displayReviews = reviews.slice(0, 3);
-  const heroImage = tailor.coverImage || tailor.avatarImage;
+  const heroImage = tailor.coverImage || tailor.avatarImage || null;
 
   return (
     <SafeAreaView style={styles.scaffold} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <Image source={{ uri: heroImage }} style={styles.heroImage} contentFit="cover" />
+          <Image source={heroImage ? { uri: heroImage } : undefined} style={styles.heroImage} contentFit="cover" />
           <View style={styles.heroScrim} />
 
           <Pressable onPress={() => router.back()} style={styles.backButton}>
@@ -44,7 +76,7 @@ export function TailorProfileScreen() {
             <View style={styles.heroCard}>
               <View style={styles.avatarWrap}>
                 <Image
-                  source={{ uri: tailor.avatarImage || heroImage }}
+                  source={tailor.avatarImage || heroImage ? { uri: tailor.avatarImage || heroImage } : undefined}
                   style={styles.avatarImage}
                   contentFit="cover"
                 />
@@ -78,7 +110,7 @@ export function TailorProfileScreen() {
         <Section title="Specialties" />
         <View style={styles.section}>
           <View style={styles.chipRow}>
-            {tailor.specialties.map((item) => (
+            {(Array.isArray(tailor.specialties) ? tailor.specialties : []).map((item) => (
               <Pill key={item} label={item} />
             ))}
           </View>
@@ -144,7 +176,7 @@ export function TailorProfileScreen() {
 
       <View style={styles.stickyCta}>
         <Button
-          label="Message tailor"
+          label="Message vendor"
           variant="secondary"
           onPress={() =>
             router.push(
@@ -154,7 +186,7 @@ export function TailorProfileScreen() {
           style={styles.stickyCtaButton}
         />
         <Button
-          label="Book this tailor"
+          label="Book this vendor"
           onPress={() => router.push(`/order-flow?tailorId=${tailor.id}&custom=1`)}
           style={styles.stickyCtaButton}
         />

@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { Button } from '@/src/components/ui/button';
 import { Card } from '@/src/components/ui/card';
@@ -9,6 +9,7 @@ import { SectionHeader } from '@/src/components/ui/section-header';
 import { Stepper } from '@/src/components/ui/stepper';
 import { ToggleChip } from '@/src/components/ui/toggle-chip';
 import { pickImageFromLibrary } from '@/src/lib/image-picker';
+import { getOnboardingResumeStep } from '@/src/lib/onboarding';
 import { useAuthStore } from '@/src/stores/auth-store';
 import { upsertUserProfile } from '@/src/services/firestore.service';
 
@@ -18,16 +19,29 @@ const dayOptions = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function VendorOnboarding() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ step?: string }>();
   const profile = useAuthStore((state) => state.profile);
   const patchProfile = useAuthStore((state) => state.patchProfile);
-  const [step, setStep] = useState(0);
+  const vendorDraft = profile?.onboardingDraft?.vendor;
+  const initialStep = useMemo(() => {
+    const routeStep = Array.isArray(params.step) ? params.step[0] : params.step;
+    const parsedStep = Number(routeStep);
+    if (!Number.isNaN(parsedStep)) {
+      return Math.max(0, Math.min(6, parsedStep));
+    }
+    return getOnboardingResumeStep(profile);
+  }, [params.step, profile]);
+  const [step, setStep] = useState(initialStep);
+  useEffect(() => {
+    setStep(initialStep);
+  }, [initialStep]);
   const [busy, setBusy] = useState(false);
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
-  const [portfolio, setPortfolio] = useState<string[]>([]);
-  const [workingDays, setWorkingDays] = useState<string[]>(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
-  const [services, setServices] = useState<string[]>([]);
-  const [payments, setPayments] = useState<string[]>([]);
+  const [logoUrl, setLogoUrl] = useState<string | null>(vendorDraft?.logoUrl ?? null);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(vendorDraft?.bannerUrl ?? null);
+  const [portfolio, setPortfolio] = useState<string[]>(vendorDraft?.portfolio ?? []);
+  const [workingDays, setWorkingDays] = useState<string[]>(vendorDraft?.workingDays ?? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+  const [services, setServices] = useState<string[]>(vendorDraft?.services ?? []);
+  const [payments, setPayments] = useState<string[]>(vendorDraft?.payments ?? []);
 
   const [form, setForm] = useState({
     businessName: '',
@@ -45,7 +59,7 @@ export function VendorOnboarding() {
     socialLinks: '',
   });
 
-  const [kycUris, setKycUris] = useState<string[]>([]);
+  const [kycUris, setKycUris] = useState<string[]>(vendorDraft?.kycUris ?? []);
   const totalSteps = 7;
 
   const canContinue = useMemo(() => {
@@ -91,13 +105,31 @@ export function VendorOnboarding() {
     setKycUris((prev) => [...prev, uri]);
   };
 
+  const buildVendorDraft = () => ({
+    vendor: {
+      form: { ...form },
+      logoUrl,
+      bannerUrl,
+      portfolio: [...portfolio],
+      workingDays: [...workingDays],
+      services: [...services],
+      payments: [...payments],
+      kycUris: [...kycUris],
+    },
+  });
+
   const persistStep = async () => {
     if (!profile) return;
+    const onboardingDraft = {
+      ...(profile.onboardingDraft ?? {}),
+      ...buildVendorDraft(),
+    };
 
     if (step === 0) {
       await upsertUserProfile({
         ...profile,
         fullName: form.businessName,
+        onboardingDraft,
         onboardingStatus: 'vendor_business',
         updatedAt: new Date().toISOString(),
       });
@@ -106,6 +138,7 @@ export function VendorOnboarding() {
     if (step === 1) {
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'vendor_portfolio',
         updatedAt: new Date().toISOString(),
       });
@@ -114,6 +147,7 @@ export function VendorOnboarding() {
     if (step === 2) {
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'vendor_services',
         updatedAt: new Date().toISOString(),
       });
@@ -122,6 +156,7 @@ export function VendorOnboarding() {
     if (step === 3) {
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'vendor_availability',
         updatedAt: new Date().toISOString(),
       });
@@ -130,6 +165,7 @@ export function VendorOnboarding() {
     if (step === 4) {
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'vendor_payment',
         updatedAt: new Date().toISOString(),
       });
@@ -138,6 +174,7 @@ export function VendorOnboarding() {
     if (step === 5) {
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'vendor_store',
         updatedAt: new Date().toISOString(),
       });
@@ -146,6 +183,7 @@ export function VendorOnboarding() {
     if (step === 6) {
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'complete',
         profileComplete: true,
         updatedAt: new Date().toISOString(),
@@ -160,7 +198,7 @@ export function VendorOnboarding() {
       if (step < totalSteps - 1) {
         setStep((value) => value + 1);
       } else {
-        router.replace('/home');
+        router.replace('/tailor-home');
       }
     } catch (error) {
       Alert.alert('Could not save', error instanceof Error ? error.message : 'Please try again.');

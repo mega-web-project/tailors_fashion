@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 
+import { updateCustomerWishlist } from '@/src/services/customer-data.service';
+
 const customerName = 'Amina';
+const customerId = null;
+const customerPhotoURL = null;
 
 const dresses = [
   {
@@ -283,6 +287,12 @@ const reviews = [
   },
 ];
 
+const notifications = [
+  { id: 'notif_1', title: 'Order update', body: 'Your bridal gown is now in progress.', time: '2h ago' },
+  { id: 'notif_2', title: 'New message', body: 'Royal Stitch House replied to your note.', time: '5h ago' },
+  { id: 'notif_3', title: 'Delivery scheduled', body: 'Corporate Linen Set will arrive tomorrow.', time: 'Yesterday' },
+];
+
 const messagesByOrderId = {
   order_1002: [
     { id: 'm1', sender: 'tailor', text: 'Hi Amina, we have cut the bodice and will share a preview tomorrow.', createdAt: '09:10' },
@@ -322,12 +332,72 @@ const defaultSearchResults = dresses;
 
 export const useCustomerStore = create((set, get) => ({
   customerName,
+  customerId,
+  customerPhotoURL,
   dresses,
   featuredTailors: tailors,
   selectedCategory: 'All styles',
+  isHydrated: false,
+  setCustomerIdentity: ({ customerId: nextCustomerId, customerName: nextCustomerName, customerPhotoURL: nextPhotoURL } = {}) =>
+    set((state) => ({
+      customerId: nextCustomerId ?? state.customerId,
+      customerName: nextCustomerName ?? state.customerName,
+      customerPhotoURL: nextPhotoURL ?? state.customerPhotoURL,
+    })),
+  setMarketplaceFeed: ({ dresses: nextDresses, tailors: nextTailors } = {}) =>
+    set((state) => ({
+      dresses: Array.isArray(nextDresses) ? nextDresses : state.dresses,
+      featuredTailors: Array.isArray(nextTailors) ? nextTailors : state.featuredTailors,
+      isHydrated: true,
+    })),
   setSelectedCategory: (category) => set({ selectedCategory: category }),
   setDresses: (next) => set({ dresses: next }),
   setTailors: (next) => set({ featuredTailors: next }),
+  setOrders: (next) =>
+    set({
+      orders: next,
+      activeOrdersCount: next.filter((order) => ['pending', 'accepted', 'in_progress', 'shipped'].includes(order.status)).length,
+    }),
+  updateOrderStatusLocal: (orderId, status, extra = {}) =>
+    set((state) => {
+      const nextOrders = state.orders.map((order) =>
+        order.id === orderId ? { ...order, status, ...extra } : order,
+      );
+
+      return {
+        orders: nextOrders,
+        activeOrdersCount: nextOrders.filter((order) => ['pending', 'accepted', 'in_progress', 'shipped'].includes(order.status)).length,
+      };
+    }),
+  setMeasurementProfiles: (next) =>
+    set({
+      measurementProfiles: Array.isArray(next) ? next : [],
+      selectedMeasurementProfile: Array.isArray(next) && next.length > 0 ? next[0] : null,
+    }),
+  setReviews: (next) => set({ reviews: Array.isArray(next) ? next : [] }),
+  setNotifications: (next) => set({ notifications: Array.isArray(next) ? next : [] }),
+  setConversations: (next) => set({ conversations: Array.isArray(next) ? next : [] }),
+  resetCustomerData: () =>
+    set({
+      customerName,
+      customerId,
+      customerPhotoURL,
+      dresses,
+      featuredTailors: tailors,
+      selectedCategory: 'All styles',
+      isHydrated: false,
+      searchQuery: '',
+      searchResults: defaultSearchResults,
+      activeFilters: {},
+      orders,
+      activeOrdersCount: orders.filter((order) => ['pending', 'accepted', 'in_progress', 'shipped'].includes(order.status)).length,
+      measurementProfiles,
+      selectedMeasurementProfile: measurementProfiles[0],
+      wishlist: ['dress_1'],
+      reviews,
+      notifications,
+      conversations,
+    }),
   refreshFeed: () => set((state) => ({ dresses: [...state.dresses], featuredTailors: [...state.featuredTailors] })),
 
   searchQuery: '',
@@ -339,26 +409,29 @@ export const useCustomerStore = create((set, get) => ({
 
   orders,
   activeOrdersCount: orders.filter((order) => ['pending', 'accepted', 'in_progress', 'shipped'].includes(order.status)).length,
-  setOrders: (next) =>
-    set({
-      orders: next,
-      activeOrdersCount: next.filter((order) => ['pending', 'accepted', 'in_progress', 'shipped'].includes(order.status)).length,
-    }),
 
   measurementProfiles,
   selectedMeasurementProfile: measurementProfiles[0],
-  setMeasurementProfiles: (next) => set({ measurementProfiles: next }),
   setSelectedProfile: (profile) => set({ selectedMeasurementProfile: profile }),
 
   wishlist: ['dress_1'],
-  toggleWishlist: (dressId) =>
-    set((state) => ({
-      wishlist: state.wishlist.includes(dressId)
-        ? state.wishlist.filter((id) => id !== dressId)
-        : [...state.wishlist, dressId],
-    })),
+  setWishlist: (next) => set({ wishlist: Array.isArray(next) ? next : [] }),
+  toggleWishlist: async (dressId) => {
+    const nextWishlist = get().wishlist.includes(dressId)
+      ? get().wishlist.filter((id) => id !== dressId)
+      : [...get().wishlist, dressId];
+
+    set({ wishlist: nextWishlist });
+
+    try {
+      await updateCustomerWishlist(get().customerId, nextWishlist);
+    } catch {
+      // Keep the local optimistic update if Firestore is unavailable.
+    }
+  },
 
   reviews,
+  notifications,
   conversations,
   messagesByOrderId,
   setConversationMessages: (orderId, messages) =>

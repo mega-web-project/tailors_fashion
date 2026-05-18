@@ -5,6 +5,7 @@ import {
   doc,
   increment,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -33,6 +34,8 @@ export type ChatConversation = {
   unreadCountVendor?: number;
   participantIds?: string[];
   updatedAt?: unknown;
+  typingBy?: string | null;
+  typingUpdatedAt?: unknown;
 };
 
 export type ChatMessage = {
@@ -89,6 +92,63 @@ function oppositeRole(role: ChatRole): ChatRole {
   return role === 'customer' ? 'vendor' : 'customer';
 }
 
+function stripUndefined<T extends Record<string, unknown>>(value: T) {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, entry]) => entry !== undefined),
+  ) as Partial<T>;
+}
+
+function sanitizeFirestoreValue(value: unknown): unknown {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => sanitizeFirestoreValue(item))
+      .filter((item) => item !== undefined);
+  }
+
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    Object.getPrototypeOf(value) === Object.prototype
+  ) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .map(([key, entry]) => [key, sanitizeFirestoreValue(entry)])
+        .filter(([, entry]) => entry !== undefined),
+    );
+  }
+
+  return value;
+}
+
+function compactStrings(values: (string | undefined | null)[]) {
+  return values.filter((value): value is string => typeof value === 'string' && value.length > 0);
+}
+
+function isTimestampFresh(value: unknown, maxAgeMs: number) {
+  if (!value) {
+    return false;
+  }
+
+  if (typeof value === 'object' && value !== null && typeof (value as { toDate?: () => Date }).toDate === 'function') {
+    return Date.now() - (value as { toDate: () => Date }).toDate().getTime() <= maxAgeMs;
+  }
+
+  if (typeof value === 'object' && value !== null && 'seconds' in value) {
+    return Date.now() - Number((value as { seconds: number }).seconds) * 1000 <= maxAgeMs;
+  }
+
+  const parsed = new Date(value as string | number | Date);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+
+  return Date.now() - parsed.getTime() <= maxAgeMs;
+}
+
 export function listenToChatConversations(
   userId: string,
   callback: (items: ChatConversation[]) => void,
@@ -124,13 +184,30 @@ export function listenToChatMessages(
   );
 }
 
+export function listenToChatConversation(
+  conversationId: string,
+  callback: (item: ChatConversation | null) => void,
+): Unsubscribe {
+  const db = requireDb();
+  return onSnapshot(
+    doc(db, 'conversations', conversationId),
+    (snapshot) => {
+      callback(snapshot.exists() ? ({ id: snapshot.id, ...(snapshot.data() as ChatConversation) }) : null);
+    },
+    () => {
+      callback(null);
+    },
+  );
+}
+
 export async function seedChatConversation(seed: ConversationSeed) {
   const conversationId = seed.conversationId ?? getChatConversationId(seed.orderId);
   const ref = getConversationRef(conversationId);
 
   await setDoc(
     ref,
-    {
+    sanitizeFirestoreValue(
+      stripUndefined({
       ...seed,
       threadType: seed.threadType ?? 'order',
       threadLabel: seed.threadLabel ?? '',
@@ -139,9 +216,12 @@ export async function seedChatConversation(seed: ConversationSeed) {
       lastMessageAtLabel: '',
       unreadCountCustomer: 0,
       unreadCountVendor: 0,
+      typingBy: null,
+      typingUpdatedAt: null,
       updatedAt: serverTimestamp(),
       updatedAtLabel: '',
-    },
+      }),
+    ),
     { merge: true },
   );
 
@@ -169,17 +249,20 @@ export async function sendChatMessage({
   customerId: string;
   vendorId: string;
   senderId: string;
-  senderRole: ChatRole;
+  senderRole?: ChatRole;
   text: string;
   imageUri?: string | null;
 }) {
   const conversationRef = getConversationRef(conversationId);
   const messagesRef = getMessagesRef(conversationId);
-  const recipientRole = oppositeRole(senderRole);
+  const resolvedSenderRole: ChatRole =
+    senderRole ?? (senderId === vendorId ? 'vendor' : 'customer');
+  const recipientRole = oppositeRole(resolvedSenderRole);
 
   await setDoc(
     conversationRef,
-    {
+    sanitizeFirestoreValue(
+      stripUndefined({
       orderId,
       orderNumber,
       tailorName,
@@ -188,7 +271,8 @@ export async function sendChatMessage({
       vendorId,
       participantIds: [customerId, vendorId],
       updatedAt: serverTimestamp(),
-    },
+      }),
+    ),
     { merge: true },
   );
 
@@ -196,7 +280,7 @@ export async function sendChatMessage({
     text,
     imageUri,
     senderId,
-    senderRole,
+    senderRole: resolvedSenderRole,
     createdAt: serverTimestamp(),
     createdAtLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     readBy: [senderId],
@@ -210,7 +294,9 @@ export async function sendChatMessage({
     updatedAtLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     [roleUnreadKey(recipientRole)]: increment(1),
     [roleUnreadKey(senderRole)]: 0,
-    participantIds: arrayUnion(customerId, vendorId),
+    ...(compactStrings([customerId, vendorId]).length > 0
+      ? { participantIds: arrayUnion(...compactStrings([customerId, vendorId])) }
+      : {}),
   });
 }
 
@@ -220,4 +306,36 @@ export async function markConversationRead(conversationId: string, role: ChatRol
     [roleUnreadKey(role)]: 0,
     updatedAt: serverTimestamp(),
   });
+}
+
+export async function setConversationTyping(conversationId: string, userId: string, isTyping: boolean) {
+  const ref = getConversationRef(conversationId);
+  await setDoc(
+    ref,
+    {
+      typingBy: isTyping ? userId : null,
+      typingUpdatedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+}
+
+export async function markMessageRead(conversationId: string, messageId: string, userId: string) {
+  const db = requireDb();
+  const readBy = compactStrings([userId]);
+  if (readBy.length === 0) {
+    return;
+  }
+  await updateDoc(doc(db, 'conversations', conversationId, 'messages', messageId), {
+    readBy: arrayUnion(...readBy),
+  });
+}
+
+export function isTypingFresh(conversation: ChatConversation | null, userId: string | null, maxAgeMs = 5000) {
+  if (!conversation?.typingBy || !userId || conversation.typingBy === userId) {
+    return false;
+  }
+
+  return isTimestampFresh(conversation.typingUpdatedAt, maxAgeMs);
 }

@@ -31,9 +31,7 @@ export function Button({ label, loading, variant = 'primary', style, ...props }:
         <ActivityIndicator color={variant === 'primary' ? '#1a1208' : '#111827'} />
       ) : (
         <Text
-          className={`text-base font-semibold ${
-            variant === 'primary' ? 'text-[#1a1208]' : 'text-[#111827]'
-          }`}>
+          className={`text-base font-semibold text-center ${variant === 'primary' ? 'text-[#1a1208]' : 'text-[#111827]'}`}>
           {label}
         </Text>
       )}

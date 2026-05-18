@@ -1,14 +1,14 @@
-import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+import { useMemo, useState } from 'react';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { OrderCard } from '@/src/components/customer/OrderCard';
+import { Button } from '@/src/components/ui/button';
+import { useCustomerStore } from '@/src/store/customerStore';
+import { confirmCustomerOrderReceived } from '@/src/services/order.service';
 import { Colors } from '@/src/theme/colors';
 import { Typography } from '@/src/theme/typography';
-import { Button } from '@/src/components/ui/button';
-import { OrderCard } from '@/src/components/customer/OrderCard';
-import { useCustomerStore } from '@/src/store/customerStore';
 
 const tabs = [
   { key: 'active', label: 'Active' },
@@ -19,15 +19,22 @@ const tabs = [
 export function OrdersScreen() {
   const router = useRouter();
   const orders = useCustomerStore((state) => state.orders);
-  const refreshFeed = useCustomerStore((state) => state.refreshFeed);
+  const isHydrated = useCustomerStore((state) => state.isHydrated);
+  const updateOrderStatusLocal = useCustomerStore((state) => state.updateOrderStatusLocal);
   const [selectedTab, setSelectedTab] = useState('active');
 
-  useFocusEffect(
-    useCallback(() => {
-      refreshFeed();
-      return undefined;
-    }, [refreshFeed]),
-  );
+  const confirmReceived = async (order) => {
+    try {
+      await confirmCustomerOrderReceived(order.id);
+      updateOrderStatusLocal(order.id, 'completed', {
+        progress: 100,
+        step: 5,
+        statusMessage: 'Order received and confirmed by customer',
+      });
+    } catch (error) {
+      Alert.alert('Could not confirm delivery', error instanceof Error ? error.message : 'Please try again.');
+    }
+  };
 
   const filteredOrders = useMemo(() => {
     if (selectedTab === 'active') {
@@ -59,7 +66,13 @@ export function OrdersScreen() {
         ))}
       </View>
 
-      {filteredOrders.length === 0 ? (
+      {!isHydrated ? (
+        <View style={styles.emptyState}>
+          <View style={styles.emptyCircle} />
+          <Text style={styles.emptyTitle}>Loading orders</Text>
+          <Text style={styles.emptySubtitle}>Fetching your order history from Firebase</Text>
+        </View>
+      ) : filteredOrders.length === 0 ? (
         <View style={styles.emptyState}>
           <View style={styles.emptyCircle} />
           <Text style={styles.emptyTitle}>No orders yet</Text>
@@ -75,10 +88,13 @@ export function OrdersScreen() {
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
             <View style={styles.orderWrap}>
-              <OrderCard order={item} onPress={() => router.push(`/order-flow?dressId=${item.dressId}&tailorId=${item.tailorId || ''}`)} />
+              <OrderCard order={item} onPress={() => router.push(`/order-detail?orderId=${item.id}`)} />
               <View style={styles.actionRow}>
                 {['pending', 'accepted', 'in_progress', 'shipped'].includes(item.status) ? (
-                  <Button label="Message tailor" variant="secondary" style={styles.smallButton} onPress={() => router.push(`/messaging/${item.id}`)} />
+                  <Button label="Message vendor" variant="secondary" style={styles.smallButton} onPress={() => router.push(`/messaging/${item.id}`)} />
+                ) : null}
+                {item.status === 'shipped' ? (
+                  <Button label="Confirm received" style={styles.smallButton} onPress={() => confirmReceived(item)} />
                 ) : null}
                 {item.status === 'completed' ? (
                   <Button label="Leave a review" style={styles.smallButton} onPress={() => router.push('/reviews')} />
@@ -157,11 +173,16 @@ const styles = StyleSheet.create({
     marginTop: 8,
     flexDirection: 'row',
     gap: 8,
+    flexWrap: 'wrap',
   },
   smallButton: {
-    height: 34,
-    paddingVertical: 0,
+    minHeight: 40,
+    height: 'auto',
+    paddingVertical: 8,
     paddingHorizontal: 14,
+    flexGrow: 1,
+    flexBasis: '48%',
+    minWidth: 140,
   },
   emptyState: {
     flex: 1,

@@ -1,9 +1,26 @@
-import { Tabs } from 'expo-router';
+import { Stack, Tabs, useSegments } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
+import { LoadingScreen } from '@/src/components/ui/loading-screen';
 import CustomTabBar from '@/src/navigation/CustomTabBar';
+import { useAuthStore } from '@/src/stores/auth-store';
 
 export default function AppLayout() {
+  const status = useAuthStore((state) => state.status);
+  const role = useAuthStore((state) => state.role ?? state.profile?.role);
+  const segments = useSegments();
+  const isVendorRoute = segments.some(
+    (segment) => typeof segment === 'string' && segment.startsWith('tailor-'),
+  );
+
+  if (status === 'loading') {
+    return <LoadingScreen />;
+  }
+
+  if (role === 'vendor' || isVendorRoute) {
+    return <Stack screenOptions={{ headerShown: false }} />;
+  }
+
   return (
     <Tabs
       screenOptions={{

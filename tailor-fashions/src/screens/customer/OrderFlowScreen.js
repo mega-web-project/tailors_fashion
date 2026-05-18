@@ -19,15 +19,22 @@ import { Typography } from '@/src/theme/typography';
 import { Button } from '@/src/components/ui/button';
 import { MeasurementProfileCard } from '@/src/components/customer/MeasurementProfileCard';
 import { useCustomerStore } from '@/src/store/customerStore';
+import { useAuthStore } from '@/src/stores/auth-store';
+import { createCustomerOrder } from '@/src/services/order.service';
 
 export function OrderFlowScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const isCustomOrder = params.custom === '1';
+  const authUid = useAuthStore((state) => state.firebaseUid ?? state.profile?.uid);
+  const profile = useAuthStore((state) => state.profile);
+  const isCustomOrder = (Array.isArray(params.custom) ? params.custom[0] : params.custom) === '1';
+  const routeDressId = Array.isArray(params.dressId) ? params.dressId[0] : params.dressId;
+  const routeTailorId = Array.isArray(params.tailorId) ? params.tailorId[0] : params.tailorId;
+  const routeSize = Array.isArray(params.size) ? params.size[0] : params.size;
   const defaultDress = useCustomerStore((state) => state.dresses[0]);
   const defaultTailor = useCustomerStore((state) => state.featuredTailors[0]);
-  const selectedDress = useCustomerStore((state) => state.getDressById(params.dressId));
-  const selectedTailor = useCustomerStore((state) => state.getTailorById(params.tailorId));
+  const selectedDress = useCustomerStore((state) => state.getDressById(routeDressId));
+  const selectedTailor = useCustomerStore((state) => state.getTailorById(routeTailorId));
   const dress = selectedDress || defaultDress;
   const tailor = selectedTailor || defaultTailor;
   const measurementProfiles = useCustomerStore((state) => state.measurementProfiles);
@@ -41,8 +48,9 @@ export function OrderFlowScreen() {
 
   const totalSteps = 3;
   const totalAmount = useMemo(() => {
-    return dress.price;
-  }, [dress.price]);
+    return dress?.price ?? 0;
+  }, [dress]);
+  const orderMeasurementProfile = isCustomOrder || routeSize === 'My measurements' ? selectedMeasurementProfile : null;
 
   const selectReferenceImage = async (index) => {
     try {
@@ -81,21 +89,36 @@ export function OrderFlowScreen() {
     if (step === 2) {
       try {
         setLoading(true);
-        // TODO: initialize Paystack with amount * 100 and customer email.
-        // TODO: on success, save order status as pending in Firestore and navigate to OrdersScreen.
-        Alert.alert('Payment ready', 'This is wired for production checkout integration next.');
+        if (!authUid) {
+          Alert.alert('Missing account', 'Please sign in again before placing an order.');
+          return;
+        }
+
+        await createCustomerOrder({
+          customerId: authUid,
+          customerName: profile?.fullName || 'Customer',
+          customerPhotoURL: profile?.photoURL ?? null,
+          dress,
+          tailor,
+          size: routeSize || (isCustomOrder ? 'My measurements' : 'M'),
+          measurementProfile: orderMeasurementProfile,
+          customDescription: styleDescription,
+          referenceImages: referenceImages.filter(Boolean),
+          paymentMethod: selectedPayment,
+          isCustomOrder,
+        });
+
+        Alert.alert('Order placed', 'Your order has been sent to the tailor.');
         router.replace('/orders');
       } catch (error) {
-        Alert.alert('Payment failed', error instanceof Error ? error.message : 'Please try again.');
+        Alert.alert('Order failed', error instanceof Error ? error.message : 'Please try again.');
       } finally {
         setLoading(false);
       }
     }
   };
 
-  const paymentLabel = `Pay GHS ${totalAmount.toLocaleString('en-GH', {
-    minimumFractionDigits: 2,
-  })} securely`;
+  const ctaLabel = step === 2 ? (loading ? 'Placing order...' : 'Place order') : 'Continue to payment →';
 
   return (
     <SafeAreaView style={styles.scaffold}>
@@ -114,14 +137,14 @@ export function OrderFlowScreen() {
             <View style={styles.summaryCard}>
               <View style={styles.summaryAccent} />
               <View style={styles.summaryRow}>
-                <Image source={{ uri: dress.photos[0] }} style={styles.summaryThumb} />
+                <Image source={{ uri: dress?.photos?.[0] }} style={styles.summaryThumb} />
                 <View style={styles.summaryBody}>
-                  <Text style={styles.summaryTitle}>{dress.title}</Text>
+                  <Text style={styles.summaryTitle}>{dress?.title || 'Dress order'}</Text>
                   <Text style={styles.summaryPrice}>
-                    GHS {dress.price.toLocaleString('en-GH', { minimumFractionDigits: 2 })}
+                    GHS {Number(dress?.price ?? 0).toLocaleString('en-GH', { minimumFractionDigits: 2 })}
                   </Text>
                   <Text style={styles.summaryMeta}>
-                    {selectedMeasurementProfile?.label || params.size || 'M'} • {tailor.shopName}
+                    {selectedMeasurementProfile?.label || routeSize || 'M'} • {tailor.shopName}
                   </Text>
                 </View>
               </View>
@@ -196,9 +219,9 @@ export function OrderFlowScreen() {
           <View style={styles.section}>
             <View style={styles.summaryCard}>
               <View style={styles.summaryAccent} />
-              <Text style={styles.summaryTitle}>{dress.title}</Text>
+              <Text style={styles.summaryTitle}>{dress?.title || 'Dress order'}</Text>
               <Text style={styles.summaryPrice}>
-                GHS {dress.price.toLocaleString('en-GH', { minimumFractionDigits: 2 })}
+                GHS {Number(dress?.price ?? 0).toLocaleString('en-GH', { minimumFractionDigits: 2 })}
               </Text>
               {isCustomOrder ? (
                 <View style={styles.smallBadge}>
@@ -240,8 +263,8 @@ export function OrderFlowScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Button
-          label={step === 2 ? paymentLabel : 'Continue to payment →'}
+            <Button
+          label={step === 2 ? ctaLabel : 'Continue to payment →'}
           loading={loading}
           onPress={continueToNext}
         />

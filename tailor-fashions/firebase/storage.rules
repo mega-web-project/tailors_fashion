@@ -14,6 +14,19 @@ service firebase.storage {
       allow read, write: if isSelf(uid);
     }
 
+    match /tailorProfiles/{uid}/{allPaths=**} {
+      allow read, write: if isSelf(uid);
+    }
+
+    match /dresses/{tailorId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSelf(tailorId);
+    }
+
+    match /messages/{orderId}/{allPaths=**} {
+      allow read, write: if signedIn();
+    }
+
     match /vendors/{vendorId}/{allPaths=**} {
       allow read: if true;
       allow write: if isSelf(vendorId);

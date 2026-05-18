@@ -1,17 +1,19 @@
-import { useCallback } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
 
-import { Colors } from '@/src/theme/colors';
-import { Typography } from '@/src/theme/typography';
 import { DressCard } from '@/src/components/customer/DressCard';
-import { TailorCard } from '@/src/components/customer/TailorCard';
+import { VendorCard } from '@/src/components/customer/TailorCard';
 import { SectionLabel } from '@/src/components/shared/SectionLabel';
 import { STYLE_CATEGORIES, isAllStyles } from '@/src/constants/styleCategories';
+import { getOnboardingResumeStep } from '@/src/lib/onboarding';
+import { listenToChatConversations } from '@/src/services/chat.service';
 import { useCustomerStore } from '@/src/store/customerStore';
+import { useAuthStore } from '@/src/stores/auth-store';
+import { Colors } from '@/src/theme/colors';
+import { Typography } from '@/src/theme/typography';
 
 export function HomeScreen() {
   const router = useRouter();
@@ -21,15 +23,12 @@ export function HomeScreen() {
   const tailors = useCustomerStore((state) => state.featuredTailors);
   const wishlist = useCustomerStore((state) => state.wishlist);
   const toggleWishlist = useCustomerStore((state) => state.toggleWishlist);
-  const refreshFeed = useCustomerStore((state) => state.refreshFeed);
   const customerName = useCustomerStore((state) => state.customerName);
-
-  useFocusEffect(
-    useCallback(() => {
-      refreshFeed();
-      return undefined;
-    }, [refreshFeed]),
-  );
+  const isHydrated = useCustomerStore((state) => state.isHydrated);
+  const profile = useAuthStore((state) => state.profile);
+  const authUid = useAuthStore((state) => state.firebaseUid ?? state.profile?.uid);
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const onboardingIncomplete = Boolean(profile && !profile.profileComplete);
 
   const styleFilter = (item) => matchesStyleCategory(item, selectedCategory);
   const trendingDresses = dresses.filter((dress) => dress.isAvailable && styleFilter(dress)).slice(0, 6);
@@ -46,6 +45,20 @@ export function HomeScreen() {
     : tailors.filter((tailor) => matchesTailorStyle(tailor, selectedCategory));
   const tailorFeed = filteredTailors.length > 0 ? filteredTailors : tailors;
 
+  useEffect(() => {
+    if (!authUid) {
+      setUnreadMessages(0);
+      return undefined;
+    }
+
+    const unsub = listenToChatConversations(authUid, (items) => {
+      const unread = items.reduce((count, item) => count + (item.unreadCountCustomer ?? 0), 0);
+      setUnreadMessages(unread);
+    });
+
+    return () => unsub?.();
+  }, [authUid]);
+
   return (
     <SafeAreaView style={styles.scaffold}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
@@ -55,17 +68,54 @@ export function HomeScreen() {
               <Text style={styles.greetingText}>Good morning,</Text>
               <Text style={styles.nameText}>{customerName}</Text>
             </View>
-            <View style={styles.bellWrap}>
-              <Ionicons name="notifications-outline" size={22} color={Colors.white} />
-              <View style={styles.badge} />
+            <View style={styles.headerActions}>
+              <Pressable onPress={() => router.push('/messages')} style={styles.iconButton}>
+                <Ionicons name="chatbubble-ellipses-outline" size={20} color={Colors.white} />
+                {unreadMessages > 0 ? (
+                  <View style={styles.countBadge}>
+                    <Text style={styles.countBadgeText}>{unreadMessages > 9 ? '9+' : unreadMessages}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+              <Pressable onPress={() => router.push('/notifications')} style={styles.iconButton}>
+                <Ionicons name="notifications-outline" size={22} color={Colors.white} />
+                <View style={styles.badge} />
+              </Pressable>
             </View>
           </View>
 
           <Pressable onPress={() => router.push('/search')} style={styles.searchBar}>
             <Ionicons name="search" size={16} color="rgba(255,255,255,0.5)" />
-            <Text style={styles.searchText}>Search dresses, tailors, styles…</Text>
+            <Text style={styles.searchText}>Search dresses, vendors, styles…</Text>
           </Pressable>
         </View>
+
+        {!isHydrated ? (
+          <View style={styles.loadingWrap}>
+            <Text style={styles.loadingText}>Loading your fashion feed...</Text>
+          </View>
+        ) : null}
+
+        {onboardingIncomplete ? (
+          <View style={styles.setupBanner}>
+            <View style={styles.setupCopy}>
+              <Text style={styles.setupTitle}>Finish your profile</Text>
+              <Text style={styles.setupText}>
+                Your account is ready. Continue the remaining setup anytime from here or from your profile page.
+              </Text>
+            </View>
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: '/customer',
+                  params: { step: String(getOnboardingResumeStep(profile)) },
+                })
+              }
+              style={styles.setupButton}>
+              <Text style={styles.setupButtonText}>Continue setup</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <SectionLabel text="Shop by style" />
         <FlatList
@@ -103,7 +153,7 @@ export function HomeScreen() {
           )}
         />
 
-        <SectionLabel text="Featured tailors" actionLabel="See all" onAction={() => router.push('/search')} />
+        <SectionLabel text="Featured vendors" actionLabel="See all" onAction={() => router.push('/search')} />
         <FlatList
           data={tailorFeed}
           horizontal
@@ -111,7 +161,7 @@ export function HomeScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.tailorRail}
           renderItem={({ item }) => (
-            <TailorCard tailor={item} onPress={() => router.push(`/tailor/${item.id}`)} />
+            <VendorCard tailor={item} onPress={() => router.push(`/tailor/${item.id}`)} />
           )}
         />
 
@@ -240,7 +290,12 @@ const styles = StyleSheet.create({
     fontSize: 18,
     marginTop: 2,
   },
-  bellWrap: {
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  iconButton: {
     width: 30,
     height: 30,
     alignItems: 'center',
@@ -254,6 +309,23 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: Colors.gold,
+  },
+  countBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: Colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  countBadgeText: {
+    color: Colors.white,
+    fontSize: 10,
+    fontWeight: '700',
   },
   searchBar: {
     marginTop: 14,
@@ -269,6 +341,54 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.4)',
     fontFamily: Typography.body,
     fontSize: 13,
+  },
+  loadingWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  loadingText: {
+    color: Colors.muted,
+    fontFamily: Typography.body,
+    fontSize: 12,
+  },
+  setupBanner: {
+    marginHorizontal: 16,
+    marginTop: 14,
+    marginBottom: 6,
+    backgroundColor: Colors.white,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.goldBorder,
+    padding: 14,
+    gap: 12,
+  },
+  setupCopy: {
+    gap: 4,
+  },
+  setupTitle: {
+    color: Colors.ink,
+    fontFamily: Typography.bodyMedium,
+    fontSize: 14,
+  },
+  setupText: {
+    color: Colors.muted,
+    fontFamily: Typography.body,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  setupButton: {
+    alignSelf: 'flex-start',
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: Colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  setupButtonText: {
+    color: Colors.white,
+    fontFamily: Typography.bodyMedium,
+    fontSize: 12,
   },
   chipRail: {
     paddingHorizontal: 16,

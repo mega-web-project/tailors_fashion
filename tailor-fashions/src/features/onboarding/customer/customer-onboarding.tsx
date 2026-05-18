@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
 import { Button } from '@/src/components/ui/button';
@@ -10,6 +10,7 @@ import { SectionHeader } from '@/src/components/ui/section-header';
 import { Stepper } from '@/src/components/ui/stepper';
 import { ToggleChip } from '@/src/components/ui/toggle-chip';
 import { pickImageFromLibrary } from '@/src/lib/image-picker';
+import { getOnboardingResumeStep } from '@/src/lib/onboarding';
 import { useAuthStore } from '@/src/stores/auth-store';
 import { saveMeasurementProfile, upsertUserProfile } from '@/src/services/firestore.service';
 
@@ -20,45 +21,62 @@ const preferenceOptions = ['Traditional', 'Modern', 'Both'];
 
 export function CustomerOnboarding() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ step?: string }>();
   const profile = useAuthStore((state) => state.profile);
   const patchProfile = useAuthStore((state) => state.patchProfile);
-  const [step, setStep] = useState(0);
+  const customerDraft = profile?.onboardingDraft?.customer;
+  const initialStep = useMemo(() => {
+    const routeStep = Array.isArray(params.step) ? params.step[0] : params.step;
+    const parsedStep = Number(routeStep);
+    if (!Number.isNaN(parsedStep)) {
+      return Math.max(0, Math.min(4, parsedStep));
+    }
+    return getOnboardingResumeStep(profile);
+  }, [params.step, profile]);
+  const [step, setStep] = useState(initialStep);
+  useEffect(() => {
+    setStep(initialStep);
+  }, [initialStep]);
   const [busy, setBusy] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(profile?.photoURL ?? null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(customerDraft?.photoURL ?? profile?.photoURL ?? null);
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [genderPickerVisible, setGenderPickerVisible] = useState(false);
-  const [styleSelections, setStyleSelections] = useState<string[]>([]);
-  const [colorSelections, setColorSelections] = useState<string[]>([]);
-  const [eventSelections, setEventSelections] = useState<string[]>([]);
-  const [preferenceSelections, setPreferenceSelections] = useState<string[]>([]);
+  const [styleSelections, setStyleSelections] = useState<string[]>(customerDraft?.styleSelections ?? []);
+  const [colorSelections, setColorSelections] = useState<string[]>(customerDraft?.colorSelections ?? []);
+  const [eventSelections, setEventSelections] = useState<string[]>(customerDraft?.eventSelections ?? []);
+  const [preferenceSelections, setPreferenceSelections] = useState<string[]>(
+    customerDraft?.preferenceSelections ?? [],
+  );
 
-  const [measurements, setMeasurements] = useState({
-    chest: '',
-    waist: '',
-    hip: '',
-    shoulder: '',
-    sleeve: '',
-    height: '',
-    weight: '',
-    bust: '',
-    neck: '',
-    inseam: '',
-    dressLength: '',
-  });
+  const [measurements, setMeasurements] = useState(
+    customerDraft?.measurements ?? {
+      chest: '',
+      waist: '',
+      hip: '',
+      shoulder: '',
+      sleeve: '',
+      height: '',
+      weight: '',
+      bust: '',
+      neck: '',
+      inseam: '',
+      dressLength: '',
+    },
+  );
 
   const [profileForm, setProfileForm] = useState({
-    fullName: profile?.fullName ?? '',
-    gender: profile?.gender ?? '',
-    dateOfBirth: '',
-    country: profile?.country ?? '',
-    city: '',
-    language: '',
+    fullName: customerDraft?.profileForm?.fullName ?? profile?.fullName ?? '',
+    gender: customerDraft?.profileForm?.gender ?? profile?.gender ?? '',
+    dateOfBirth: customerDraft?.profileForm?.dateOfBirth ?? '',
+    country: customerDraft?.profileForm?.country ?? profile?.country ?? '',
+    city: customerDraft?.profileForm?.city ?? '',
+    language: customerDraft?.profileForm?.language ?? '',
   });
   const [addressForm, setAddressForm] = useState({
-    street: '',
-    city: '',
-    region: '',
-    instructions: '',
+    street: customerDraft?.addressForm?.street ?? '',
+    city: customerDraft?.addressForm?.city ?? '',
+    region: customerDraft?.addressForm?.region ?? '',
+    instructions: customerDraft?.addressForm?.instructions ?? '',
   });
 
   const totalSteps = 5;
@@ -97,8 +115,25 @@ export function CustomerOnboarding() {
     patchProfile({ photoURL: uri });
   };
 
+  const buildCustomerDraft = () => ({
+    customer: {
+      profileForm: { ...profileForm },
+      styleSelections: [...styleSelections],
+      colorSelections: [...colorSelections],
+      eventSelections: [...eventSelections],
+      preferenceSelections: [...preferenceSelections],
+      measurements: { ...measurements },
+      addressForm: { ...addressForm },
+      photoURL: photoUrl,
+    },
+  });
+
   const persistCurrentStep = async () => {
     if (!profile || !uid) return;
+    const onboardingDraft = {
+      ...(profile.onboardingDraft ?? {}),
+      ...buildCustomerDraft(),
+    };
 
     if (step === 0) {
       await upsertUserProfile({
@@ -106,8 +141,9 @@ export function CustomerOnboarding() {
         fullName: profileForm.fullName,
         gender: profileForm.gender,
         country: profileForm.country,
-        onboardingStatus: 'customer_profile',
         photoURL: photoUrl,
+        onboardingDraft,
+        onboardingStatus: 'customer_profile',
         updatedAt: new Date().toISOString(),
       });
     }
@@ -115,6 +151,7 @@ export function CustomerOnboarding() {
     if (step === 1) {
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'customer_styles',
         updatedAt: new Date().toISOString(),
       });
@@ -140,6 +177,7 @@ export function CustomerOnboarding() {
       });
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'customer_measurements',
         updatedAt: new Date().toISOString(),
       });
@@ -148,6 +186,7 @@ export function CustomerOnboarding() {
     if (step === 3) {
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'customer_delivery',
         updatedAt: new Date().toISOString(),
       });
@@ -156,6 +195,7 @@ export function CustomerOnboarding() {
     if (step === 4) {
       await upsertUserProfile({
         ...profile,
+        onboardingDraft,
         onboardingStatus: 'complete',
         profileComplete: true,
         updatedAt: new Date().toISOString(),

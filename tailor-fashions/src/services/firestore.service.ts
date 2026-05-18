@@ -42,6 +42,30 @@ export async function upsertUserProfile(profile: AppUserProfile) {
   );
 }
 
+export async function updateUserPresence(
+  uid: string,
+  presence: {
+    isOnline: boolean;
+    lastSeenAt?: string | null;
+  },
+) {
+  const db = requireDb();
+  await setDoc(
+    doc(db, 'users', uid),
+    {
+      isOnline: presence.isOnline,
+      lastSeenAt: presence.lastSeenAt ?? new Date().toISOString(),
+      chatPresence: {
+        isOnline: presence.isOnline,
+        lastSeenAt: presence.lastSeenAt ?? new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+}
+
 export async function fetchUserProfile(uid: string) {
   const db = requireDb();
   const ref = doc(db, 'users', uid);

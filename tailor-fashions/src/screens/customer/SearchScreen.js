@@ -1,3 +1,5 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -10,26 +12,25 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { Colors } from '@/src/theme/colors';
-import { Typography } from '@/src/theme/typography';
 import { DressCard } from '@/src/components/customer/DressCard';
 import { Button } from '@/src/components/ui/button';
 import { STYLE_CATEGORIES, isAllStyles } from '@/src/constants/styleCategories';
+import { subscribeCustomerMarketplace } from '@/src/services/customer-data.service';
 import { useCustomerStore } from '@/src/store/customerStore';
+import { Colors } from '@/src/theme/colors';
+import { Typography } from '@/src/theme/typography';
 
 export function SearchScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const dresses = useCustomerStore((state) => state.dresses);
   const searchQuery = useCustomerStore((state) => state.searchQuery);
   const selectedCategory = useCustomerStore((state) => state.selectedCategory);
   const setSearchQuery = useCustomerStore((state) => state.setSearchQuery);
   const setFilters = useCustomerStore((state) => state.setFilters);
   const setSelectedCategory = useCustomerStore((state) => state.setSelectedCategory);
 
+  const [firebaseDresses, setFirebaseDresses] = useState([]);
   const [activeFilterSheet, setActiveFilterSheet] = useState(null);
   const [minRating, setMinRating] = useState('4');
   const [minPrice, setMinPrice] = useState('');
@@ -37,6 +38,15 @@ export function SearchScreen() {
   const [location, setLocation] = useState('');
   const [category, setCategory] = useState(selectedCategory);
   const routeCategory = Array.isArray(params.category) ? params.category[0] : params.category;
+
+  // Subscribe to Firebase dresses in real-time
+  useEffect(() => {
+    const unsubscribe = subscribeCustomerMarketplace((data) => {
+      setFirebaseDresses(data.dresses || []);
+    });
+
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     if (!routeCategory) {
@@ -55,7 +65,7 @@ export function SearchScreen() {
 
   const results = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return dresses.filter((dress) => {
+    return firebaseDresses.filter((dress) => {
       const matchesQuery =
         !query ||
         [dress.title, dress.tailorName, dress.category, dress.fabricType, dress.description]
@@ -71,10 +81,10 @@ export function SearchScreen() {
 
       return matchesQuery && matchesCategory && matchesRating && matchesMinPrice && matchesMaxPrice && matchesLocation;
     });
-  }, [category, dresses, location, maxPrice, minPrice, minRating, searchQuery]);
+  }, [category, firebaseDresses, location, maxPrice, minPrice, minRating, searchQuery]);
 
-  const showEmpty = results.length === 0;
-  const isLoading = false;
+  const showEmpty = results.length === 0 && firebaseDresses.length > 0;
+  const isLoading = firebaseDresses.length === 0;
 
   const applyFilters = () => {
     setFilters({
@@ -107,7 +117,7 @@ export function SearchScreen() {
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search dresses, tailors, styles…"
+            placeholder="Search dresses, vendors, styles…"
             placeholderTextColor={Colors.muted}
             autoFocus
             style={styles.searchInput}

@@ -27,8 +27,16 @@ type SignUpForm = {
   country: string;
   gender: string;
   role: 'customer' | 'vendor';
-  vendorRole?: 'tailor' | 'fashion_designer' | 'dressmaker' | 'seamstress';
+  vendorRole?: 'tailor' | 'fashion_designer' | 'dressmaker' | 'seamstress' | 'hair_stylist';
 };
+
+const vendorRoleOptions = [
+  { value: 'tailor', label: 'Tailor' },
+  { value: 'fashion_designer', label: 'Fashion designer' },
+  { value: 'dressmaker', label: 'Dress maker' },
+  { value: 'seamstress', label: 'Seamstress' },
+  { value: 'hair_stylist', label: 'Hair stylist' },
+] as const;
 
 export function SignUpScreen() {
   const router = useRouter();
@@ -95,7 +103,7 @@ export function SignUpScreen() {
       });
 
       setRememberMe(true);
-      router.replace(values.role === 'customer' ? '/customer' : '/vendor');
+      router.replace(values.role === 'customer' ? '/home' : '/tailor-home');
     } catch (error) {
       Alert.alert('Sign up failed', error instanceof Error ? error.message : 'Please try again.');
     } finally {
@@ -270,12 +278,12 @@ export function SignUpScreen() {
                     name="vendorRole"
                     render={({ field: { value, onChange } }) => (
                       <View className="flex-row flex-wrap gap-2">
-                        {['tailor', 'fashion_designer', 'dressmaker', 'seamstress'].map((option) => (
+                        {vendorRoleOptions.map((option) => (
                           <ToggleChip
-                            key={option}
-                            label={option.replace('_', ' ')}
-                            selected={value === option}
-                            onPress={() => onChange(option as SignUpForm['vendorRole'])}
+                            key={option.value}
+                            label={option.label}
+                            selected={value === option.value}
+                            onPress={() => onChange(option.value as SignUpForm['vendorRole'])}
                           />
                         ))}
                       </View>

@@ -1,5 +1,5 @@
 export type UserRole = 'customer' | 'vendor' | 'admin';
-export type VendorRole = 'tailor' | 'fashion_designer' | 'dressmaker' | 'seamstress';
+export type VendorRole = 'tailor' | 'fashion_designer' | 'dressmaker' | 'seamstress' | 'hair_stylist';
 export type AuthProviderId =
   | 'password'
   | 'phone'
@@ -23,6 +23,59 @@ export type OnboardingStatus =
   | 'vendor_store'
   | 'complete';
 
+export interface CustomerOnboardingDraft {
+  profileForm?: {
+    fullName?: string;
+    gender?: string;
+    dateOfBirth?: string;
+    country?: string;
+    city?: string;
+    language?: string;
+  };
+  styleSelections?: string[];
+  colorSelections?: string[];
+  eventSelections?: string[];
+  preferenceSelections?: string[];
+  measurements?: Record<string, string>;
+  addressForm?: {
+    street?: string;
+    city?: string;
+    region?: string;
+    instructions?: string;
+  };
+  photoURL?: string | null;
+}
+
+export interface VendorOnboardingDraft {
+  form?: {
+    businessName?: string;
+    bio?: string;
+    experience?: string;
+    category?: string;
+    genderSpecialization?: string;
+    location?: string;
+    startingPrice?: string;
+    deliveryDuration?: string;
+    rushFee?: string;
+    coverageArea?: string;
+    pickupOptions?: string;
+    storeDescription?: string;
+    socialLinks?: string;
+  };
+  logoUrl?: string | null;
+  bannerUrl?: string | null;
+  portfolio?: string[];
+  workingDays?: string[];
+  services?: string[];
+  payments?: string[];
+  kycUris?: string[];
+}
+
+export interface OnboardingDraft {
+  customer?: CustomerOnboardingDraft;
+  vendor?: VendorOnboardingDraft;
+}
+
 export interface AppUserProfile {
   uid: string;
   fullName: string;
@@ -34,12 +87,21 @@ export interface AppUserProfile {
   country: string;
   gender?: string;
   photoURL?: string | null;
+  onboardingDraft?: OnboardingDraft;
   onboardingStatus: OnboardingStatus;
   profileComplete: boolean;
   createdAt: string;
   updatedAt: string;
   rememberMe?: boolean;
   biometricEnabled?: boolean;
+  isOnline?: boolean;
+  lastSeenAt?: string | null;
+  chatPresence?: {
+    isOnline?: boolean;
+    lastSeenAt?: string | null;
+    typing?: boolean;
+    updatedAt?: string | null;
+  };
 }
 
 export interface MeasurementProfile {

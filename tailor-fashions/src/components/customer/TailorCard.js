@@ -6,23 +6,20 @@ import { Image } from 'expo-image';
 import { Colors } from '@/src/theme/colors';
 import { Typography } from '@/src/theme/typography';
 
-function TailorCardBase({ tailor, onPress }) {
-  const initials = tailor.shopName
+function VendorCardBase({ tailor, onPress }) {
+  const specialties = Array.isArray(tailor.specialties) ? tailor.specialties : [];
+  const initials = (tailor.shopName || 'Tailor')
     .split(' ')
     .map((word) => word[0])
     .slice(0, 2)
     .join('')
     .toUpperCase();
+  const imageUri = tailor.avatarImage || tailor.coverImage || undefined;
 
   return (
     <Pressable onPress={onPress} style={styles.card}>
       <View style={styles.imageWrap}>
-        <Image
-          source={{ uri: tailor.avatarImage || tailor.coverImage }}
-          style={styles.image}
-          contentFit="cover"
-          transition={180}
-        />
+        <Image source={imageUri ? { uri: imageUri } : undefined} style={styles.image} contentFit="cover" transition={180} />
         <View style={styles.imageScrim} />
         <View style={styles.topAccent} />
         {tailor.isVerified ? (
@@ -43,12 +40,12 @@ function TailorCardBase({ tailor, onPress }) {
         <View style={styles.ratingPill}>
           <Ionicons name="star" size={10} color={Colors.gold} />
           <Text style={styles.ratingText}>
-            {tailor.rating.toFixed(1)} ({tailor.reviewCount})
+            {Number(tailor.rating ?? 0).toFixed(1)} ({tailor.reviewCount ?? 0})
           </Text>
         </View>
 
         <Text style={styles.specialties} numberOfLines={2}>
-          {tailor.specialties.join(' • ')}
+          {specialties.join(' • ')}
         </Text>
 
         <View style={styles.footerRow}>
@@ -65,7 +62,8 @@ function TailorCardBase({ tailor, onPress }) {
   );
 }
 
-export const TailorCard = memo(TailorCardBase);
+export const VendorCard = memo(VendorCardBase);
+export const TailorCard = VendorCard;
 
 const styles = StyleSheet.create({
   card: {
@@ -191,4 +189,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default TailorCard;
+export default VendorCard;

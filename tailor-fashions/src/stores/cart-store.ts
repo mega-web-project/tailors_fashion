@@ -37,6 +37,6 @@ export const useCartStore = create<CartState>((set, get) => ({
         .filter((item) => item.quantity > 0),
     })),
   clearCart: () => set({ items: [] }),
-  subtotal: () => get().items.reduce((sum, item) => sum + item.price * item.quantity, 0),
-  itemCount: () => get().items.reduce((sum, item) => sum + item.quantity, 0),
+  subtotal: () => (Array.isArray(get().items) ? get().items : []).reduce((sum, item) => sum + item.price * item.quantity, 0),
+  itemCount: () => (Array.isArray(get().items) ? get().items : []).reduce((sum, item) => sum + item.quantity, 0),
 }));

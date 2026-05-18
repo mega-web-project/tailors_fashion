@@ -10,6 +10,9 @@ import { Typography } from '@/src/theme/typography';
 import { MeasurementProfileCard } from '@/src/components/customer/MeasurementProfileCard';
 import { useCustomerStore } from '@/src/store/customerStore';
 import { useAuthContext } from '@/src/contexts/auth-context';
+import { useAuthStore } from '@/src/stores/auth-store';
+import { upsertUserProfile } from '@/src/services/firestore.service';
+import { getOnboardingResetStatus, getOnboardingResumeStep } from '@/src/lib/onboarding';
 
 const sections = [
   {
@@ -40,6 +43,8 @@ const sections = [
 export function ProfileScreen() {
   const router = useRouter();
   const { signOutUser } = useAuthContext();
+  const profile = useAuthStore((state) => state.profile);
+  const patchProfile = useAuthStore((state) => state.patchProfile);
   const customerName = useCustomerStore((state) => state.customerName);
   const profiles = useCustomerStore((state) => state.measurementProfiles);
   const firstProfile = profiles[0];
@@ -69,6 +74,46 @@ export function ProfileScreen() {
         },
       },
     ]);
+  };
+
+  const openSetup = () => {
+    const step = getOnboardingResumeStep(profile);
+    router.push({ pathname: '/customer', params: { step: String(step) } });
+  };
+
+  const resetSetup = () => {
+    if (!profile) {
+      return;
+    }
+
+    Alert.alert(
+      'Reset setup',
+      'This will restart your onboarding from the beginning. Your saved profile data will stay in place until you update it again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await upsertUserProfile({
+                ...profile,
+                onboardingStatus: getOnboardingResetStatus(profile.role),
+                profileComplete: false,
+                updatedAt: new Date().toISOString(),
+              });
+              patchProfile({
+                onboardingStatus: getOnboardingResetStatus(profile.role),
+                profileComplete: false,
+              });
+              router.push({ pathname: '/customer', params: { step: '0' } });
+            } catch (error) {
+              Alert.alert('Could not reset setup', error instanceof Error ? error.message : 'Please try again.');
+            }
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -106,6 +151,23 @@ export function ProfileScreen() {
             </Pressable>
           </View>
           <MeasurementProfileCard profile={firstProfile} onPress={() => router.push('/measurements')} />
+        </View>
+
+        <View style={styles.setupCard}>
+          <View style={styles.setupCopy}>
+            <Text style={styles.setupTitle}>Finish your setup later</Text>
+            <Text style={styles.setupText}>
+              You can keep using the app now and return here whenever you want to continue onboarding or start over.
+            </Text>
+          </View>
+          <View style={styles.setupActions}>
+            <Pressable onPress={openSetup} style={[styles.setupButton, styles.setupPrimary]}>
+              <Text style={styles.setupButtonText}>Continue setup</Text>
+            </Pressable>
+            <Pressable onPress={resetSetup} style={[styles.setupButton, styles.setupSecondary]}>
+              <Text style={[styles.setupButtonText, styles.setupButtonTextSecondary]}>Reset setup</Text>
+            </Pressable>
+          </View>
         </View>
 
         {sections.map((section) => (
@@ -206,6 +268,54 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: Colors.goldBorder,
+  },
+  setupCard: {
+    marginTop: 14,
+    backgroundColor: Colors.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.goldBorder,
+    padding: 14,
+    gap: 12,
+  },
+  setupCopy: {
+    gap: 4,
+  },
+  setupTitle: {
+    color: Colors.ink,
+    fontFamily: Typography.bodyMedium,
+    fontSize: 14,
+  },
+  setupText: {
+    color: Colors.muted,
+    fontFamily: Typography.body,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  setupActions: {
+    gap: 8,
+  },
+  setupButton: {
+    minHeight: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  setupPrimary: {
+    backgroundColor: Colors.gold,
+  },
+  setupSecondary: {
+    backgroundColor: Colors.goldPale,
+    borderWidth: 1,
+    borderColor: Colors.goldBorder,
+  },
+  setupButtonText: {
+    color: Colors.white,
+    fontFamily: Typography.bodyMedium,
+    fontSize: 13,
+  },
+  setupButtonTextSecondary: {
+    color: Colors.gold,
   },
   previewHeader: {
     flexDirection: 'row',

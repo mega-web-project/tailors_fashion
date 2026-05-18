@@ -17,7 +17,7 @@ export const signUpSchema = z
     country: z.string().min(2, 'Country is required'),
     gender: z.string().min(1, 'Gender is required'),
     role: z.enum(['customer', 'vendor']),
-    vendorRole: z.enum(['tailor', 'fashion_designer', 'dressmaker', 'seamstress']).optional(),
+    vendorRole: z.enum(['tailor', 'fashion_designer', 'dressmaker', 'seamstress', 'hair_stylist']).optional(),
   })
   .refine((values) => values.password === values.confirmPassword, {
     path: ['confirmPassword'],

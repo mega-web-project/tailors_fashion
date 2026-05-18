@@ -18,6 +18,8 @@ import { Typography } from '@/src/theme/typography';
 import { Button } from '@/src/components/ui/button';
 import { MeasurementProfileCard } from '@/src/components/customer/MeasurementProfileCard';
 import { useCustomerStore } from '@/src/store/customerStore';
+import { useAuthStore } from '@/src/stores/auth-store';
+import { saveMeasurementProfile } from '@/src/services/firestore.service';
 
 const emptyForm = {
   id: '',
@@ -37,6 +39,7 @@ export function MeasurementsScreen() {
   const profiles = useCustomerStore((state) => state.measurementProfiles);
   const setMeasurementProfiles = useCustomerStore((state) => state.setMeasurementProfiles);
   const setSelectedProfile = useCustomerStore((state) => state.setSelectedProfile);
+  const userId = useAuthStore((state) => state.firebaseUid ?? state.profile?.uid);
   const [visible, setVisible] = useState(false);
   const [form, setForm] = useState(emptyForm);
 
@@ -75,12 +78,28 @@ export function MeasurementsScreen() {
       notes: form.notes,
     };
 
-    // TODO: save to Firestore measurementProfiles collection
-    setMeasurementProfiles(
-      profiles.some((profile) => profile.id === form.id)
-        ? profiles.map((profile) => (profile.id === form.id ? { ...profile, ...nextProfile } : profile))
-        : [...profiles, nextProfile],
-    );
+    const nextProfiles = profiles.some((profile) => profile.id === form.id)
+      ? profiles.map((profile) => (profile.id === form.id ? { ...profile, ...nextProfile } : profile))
+      : [...profiles, nextProfile];
+
+    if (userId) {
+      void saveMeasurementProfile(userId, {
+        id: nextProfile.id,
+        label: nextProfile.label,
+        bust: nextProfile.bust,
+        waist: nextProfile.waist,
+        hips: nextProfile.hips,
+        inseam: nextProfile.inseam,
+        shoulder: nextProfile.shoulder,
+        height: nextProfile.height,
+        weight: nextProfile.weight,
+        notes: nextProfile.notes,
+        privacyMode: 'private',
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    setMeasurementProfiles(nextProfiles);
     setSelectedProfile(nextProfile);
     setVisible(false);
   };

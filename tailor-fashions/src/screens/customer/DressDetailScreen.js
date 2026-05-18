@@ -1,21 +1,22 @@
-import { useRef, useState } from 'react';
-import {
-  Animated,
-  Dimensions,
-  FlatList,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import {
+    Animated,
+    Dimensions,
+    FlatList,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MeasurementProfileCard } from '@/src/components/customer/MeasurementProfileCard';
 import { ReviewCard } from '@/src/components/customer/ReviewCard';
+import { getTailorChatConversationId } from '@/src/services/chat.service';
 import { useCustomerStore } from '@/src/store/customerStore';
 import { Colors } from '@/src/theme/colors';
 import { Typography } from '@/src/theme/typography';
@@ -175,7 +176,7 @@ export function DressDetailScreen() {
               </View>
               {tailor.isVerified ? (
                 <View style={styles.verifiedBadge}>
-                  <Text style={styles.verifiedText}>Verified tailor</Text>
+                  <Text style={styles.verifiedText}>Verified vendor</Text>
                 </View>
               ) : null}
             </View>
@@ -221,10 +222,17 @@ export function DressDetailScreen() {
           <View style={styles.customBlock}>
             <Text style={styles.customTitle}>Want a custom style?</Text>
             <Text style={styles.customSubtitle}>
-              Describe your design, attach reference images, and the tailor will make it for you.
+              Describe your design, attach reference images, and the vendor will make it for you.
             </Text>
             <View style={styles.customButtonWrap}>
-              <ButtonText label="Message tailor" onPress={() => router.push('/messages')} />
+              <ButtonText
+                label="Message vendor"
+                onPress={() =>
+                  router.push(
+                    `/messaging/${getTailorChatConversationId(tailor.id)}?threadType=tailor&tailorId=${tailor.id}`,
+                  )
+                }
+              />
             </View>
             <View style={styles.customButtonWrap}>
               <ButtonText
@@ -650,65 +658,57 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: Colors.cream,
-    borderTopWidth: 0.5,
+    borderTopWidth: 1,
     borderTopColor: Colors.goldBorder,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 12,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  wishBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 12,
-    backgroundColor: Colors.white,
-    borderWidth: 0.5,
-    borderColor: Colors.goldBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingTop: 14,
+    paddingBottom: 18,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -3 },
+    elevation: 6,
   },
   orderBtnWrap: {
-    width: 220,
-    height: 48,
-    borderRadius: 16,
+    flex: 1,
+    minHeight: 56,
+    borderRadius: 18,
     overflow: 'hidden',
     shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   orderBtnPressed: {
-    opacity: 0.92,
-    transform: [{ scale: 0.99 }],
+    opacity: 0.94,
+    transform: [{ scale: 0.995 }],
   },
   orderBtn: {
     flex: 1,
     height: '100%',
-    borderRadius: 16,
-    backgroundColor: Colors.ink,
-    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: Colors.gold,
+    paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
   },
   orderIconWrap: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Colors.gold,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
   orderLabel: {
-    color: Colors.white,
+    color: Colors.ink,
     fontFamily: Typography.bodyMedium,
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.2,
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   emptyState: {
     flex: 1,
